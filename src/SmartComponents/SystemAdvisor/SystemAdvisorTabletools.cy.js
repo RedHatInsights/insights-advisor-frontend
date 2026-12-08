@@ -120,6 +120,7 @@ const mountComponent = (
                           },
                         }}
                         hostName="testhost"
+                        queryClient={queryClient}
                         {...props}
                       />
                     }
@@ -150,7 +151,10 @@ describe('SystemAdvisor (TableTools Implementation)', () => {
       body: {},
     });
     cy.intercept('https://access.redhat.com/hydra/rest/search/kcs**', {
-      response: {
+      body: {
+        response: {
+          docs: fixturesKcs,
+        },
         docs: fixturesKcs,
       },
     }).as('kcs');
