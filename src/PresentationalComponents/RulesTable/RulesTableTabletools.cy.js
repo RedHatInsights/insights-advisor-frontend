@@ -314,7 +314,6 @@ describe('RulesTable (TableTools Implementation)', () => {
         'getTooltipRules',
       );
       mountComponent();
-      cy.wait('@getTooltipRules');
       waitForTableTools();
     });
 

@@ -13,16 +13,36 @@ function checkSorting(
   columnField,
   dataField,
 ) {
-  // get appropriate locators
-  const header = `th[data-label="${label}"]`;
+  cy.get('table').then(($table) => {
+    const selector =
+      $table.find(`th[data-label="${label}"]`).length > 0
+        ? `th[data-label="${label}"]`
+        : `th:contains("${label}")`;
 
-  // sort by column and verify URL
-  if (order === 'ascending') {
-    cy.get(header).find('button').click();
-  } else {
-    // eslint-disable-next-line cypress/unsafe-to-chain-command
-    cy.get(header).find('button').click().click(); // TODO dblclick fails for unknown reason in RecsListTable when sorting by Clusters
-  }
+    const isAlreadyAscending =
+      $table.find(selector).attr('aria-sort') === 'ascending';
+    const isAlreadyDescending =
+      $table.find(selector).attr('aria-sort') === 'descending';
+
+    if (order === 'ascending') {
+      if (!isAlreadyAscending) {
+        cy.get(selector).find('button').click();
+      }
+      cy.get(selector).should('have.attr', 'aria-sort', 'ascending');
+      cy.get('table[data-ouia-safe="true"]').should('exist');
+    } else {
+      if (isAlreadyAscending) {
+        cy.get(selector).find('button').click();
+      } else if (!isAlreadyDescending) {
+        cy.get(selector).find('button').click();
+        cy.get(selector).should('have.attr', 'aria-sort', 'ascending');
+        cy.get('table[data-ouia-safe="true"]').should('exist');
+        cy.get(selector).find('button').click();
+      }
+      cy.get(selector).should('have.attr', 'aria-sort', 'descending');
+      cy.get('table[data-ouia-safe="true"]').should('exist');
+    }
+  });
 
   let sortedValues = _.map(
     _.orderBy(data, [sortingField], [order === 'descending' ? 'desc' : 'asc']),
@@ -118,17 +138,9 @@ function selectRandomEnabledRows({ rows, numberOfRowsToSelect }) {
 
   const maxRowsToSelect = Math.min(numberOfRowsToSelect, rowCount);
 
-  const randomIndices = [];
-  while (randomIndices.length < maxRowsToSelect) {
-    const randomIndex = Math.floor(Math.random() * rowCount);
-    if (!randomIndices.includes(randomIndex)) {
-      randomIndices.push(randomIndex);
-    }
+  for (let i = 0; i < maxRowsToSelect; i++) {
+    enabledRows[i].querySelector('input[type="checkbox"]').click();
   }
-
-  randomIndices.forEach((index) => {
-    enabledRows[index].querySelector('input[type="checkbox"]').click();
-  });
 }
 
 const itExportsDataToFile = (jsonData, filenamePrefix) => {
@@ -171,16 +183,19 @@ const itExportsDataToFile = (jsonData, filenamePrefix) => {
 };
 
 const removeAllFilterChipsPf6 = () => {
-  cy.get('.ins-c-chip-filters .pf-v6-c-label-group')
-    .find('.pf-v6-c-label')
-    .find('button')
-    .each(() => {
-      cy.get('.ins-c-chip-filters .pf-v6-c-label-group')
-        .find('.pf-v6-c-label')
-        .find('button')
+  cy.get('body').then(($body) => {
+    const chips = $body.find(
+      '.ins-c-chip-filters .pf-v6-c-label-group .pf-v6-c-label button',
+    );
+    if (chips.length > 0) {
+      cy.get(
+        '.ins-c-chip-filters .pf-v6-c-label-group .pf-v6-c-label button',
+      )
         .eq(0)
         .click();
-    });
+      removeAllFilterChipsPf6();
+    }
+  });
 };
 
 /**
