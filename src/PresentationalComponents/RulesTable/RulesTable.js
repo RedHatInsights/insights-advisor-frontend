@@ -1,461 +1,213 @@
 import './_RulesTable.scss';
-import { DEBOUNCE_DELAY } from '../../AppConstants';
-import {
-  Pagination,
-  PaginationVariant,
-} from '@patternfly/react-core/dist/esm/components/Pagination/Pagination';
-import React, { useCallback, useContext, useEffect, useState } from 'react';
-
-import {
-  Table,
-  Thead,
-  Tr,
-  Th,
-  Tbody,
-  Td,
-  ExpandableRowContent,
-  ActionsColumn,
-} from '@patternfly/react-table';
-import TableToolbar from '@redhat-cloud-services/frontend-components/TableToolbar';
-
-import {
-  filterFetchBuilder,
-  urlBuilder,
-  workloadArrayQueryBuilder,
-  workloadQueryBuilder,
-} from '../Common/Tables';
-import { useDispatch, useSelector } from 'react-redux';
-
-import DisableRule from '../Modals/DisableRule';
-import { ErrorState } from '@redhat-cloud-services/frontend-components/ErrorState';
-import { PrimaryToolbar } from '@redhat-cloud-services/frontend-components/PrimaryToolbar';
-import ViewHostAcks from '../../PresentationalComponents/Modals/ViewHostAcks';
-import debounce from '../../Utilities/Debounce';
-import downloadReport from '../Common/DownloadHelper';
-import messages from '../../Messages';
-import { useAddNotification } from '@redhat-cloud-services/frontend-components-notifications/';
-
-import { updateRecFilters } from '../../Services/Filters';
-import { useGetRecsQuery } from '../../Services/Recs';
-import { useIntl } from 'react-intl';
+import React, { useMemo, useContext } from 'react';
 import PropTypes from 'prop-types';
-import { filtersInitialState } from '../../Services/Filters';
 import {
-  buildRows,
-  emptyRows,
-  filterConfigItems,
-  urlFilterBuilder,
-  getColumns,
-  sortIndices,
-  getActiveFiltersConfig,
-  getDefaultImpactingFilter,
-} from './helpers';
-import { useActionsResolver } from './useActionsResolver';
-import impactingFilter from '../Filters/impactingFilter';
-import { AccountStatContext } from '../../ZeroStateWrapper';
-import { SkeletonTable } from '@patternfly/react-component-groups';
-import { EnvironmentContext } from '../../App';
-import { useAxiosWithPlatformInterceptors } from '@redhat-cloud-services/frontend-components-utilities/interceptors';
+  TableStateProvider,
+  useStateCallbacks,
+  QueryProviderWithUtilities,
+} from 'bastilian-tabletools';
+import AdvisorTable from '../AdvisorTable/AdvisorTable';
+import columns from './Columns';
+import filters from './Filters';
+import useRecsQuery from '../../Services/hooks/useRecsQuery';
+import useAdvisorReduxFilters from '../../Utilities/hooks/useAdvisorReduxFilters';
+import RuleDetailsWrapper from './RuleDetailsWrapper';
+import useRulesTableActions from '../../Utilities/hooks/useRulesTableActions';
+import useDisableRuleModal from '../../Utilities/hooks/useDisableRuleModal';
+import DisableRule from '../Modals/DisableRule';
+import EmptyState from './Components/EmptyState';
 import { useFeatureFlag } from '../../Utilities/Hooks';
+import { EnvironmentContext } from '../../App';
 
-const RulesTable = ({ isTabActive, pathway, onRuleChange, defaultFilters }) => {
-  const intl = useIntl();
-  const dispatch = useDispatch();
-  const envContext = useContext(EnvironmentContext);
-  const cols = getColumns(intl);
-  const axios = useAxiosWithPlatformInterceptors();
+/**
+ * @typedef {Object} RulesEmptyStateProps
+ * @property {Record<string, any>} [filters] - Additional filters to pass to EmptyState
+ * @property {(status: string) => void} [toggleRulesDisabled] - Handler to toggle rule disabled status
+ */
 
-  const selectedTags = useSelector(({ filters }) => filters.selectedTags);
-  const workloads = useSelector(({ filters }) => filters.workloads);
-  const filters = useSelector(({ filters }) => filters.recState);
-
-  const [expandedRows, setExpandedRows] = useState(new Set());
-  const [areAllExpanded, setAreAllExpanded] = useState(false);
-  const [sortBy, setSortBy] = useState({});
-  const [filterBuilding, setFilterBuilding] = useState(true);
-  const [searchText, setSearchText] = useState(filters?.text || '');
-  const [disableRuleOpen, setDisableRuleOpen] = useState(false);
-  const [selectedRule, setSelectedRule] = useState({});
-  const [viewSystemsModalOpen, setViewSystemsModalOpen] = useState(false);
-  const [viewSystemsModalRule, setViewSystemsModalRule] = useState({});
-  const setFilters = (filters) => dispatch(updateRecFilters(filters));
-  const { hasEdgeDevices, edgeQuerySuccess } = useContext(AccountStatContext);
-  const addNotification = useAddNotification();
-  const isWorkloadFilterEnabled = useFeatureFlag('advisor.workloads');
-
-  // Strip workload before filterFetchBuilder — it must be sent as repeated params, not comma-joined
-  const { workload: workloadFilter, ...filtersWithoutWorkload } = filters;
-
-  const options = {
-    ...(selectedTags?.length ? { tags: selectedTags.join(',') } : {}),
-    ...(workloads ? workloadQueryBuilder(workloads) : {}),
-    ...(pathway ? { pathway } : {}),
-  };
-
-  const workloadParams = workloadArrayQueryBuilder(workloadFilter || []);
-
+/**
+ * Empty state component rendered when no recommendations match the current filters.
+ *
+ * @param {RulesEmptyStateProps} props - Component props
+ * @returns {React.ReactElement} Empty state view with action to reset or view disabled rules
+ */
+const RulesEmptyState = (props) => {
   const {
-    data: rules = [],
-    isFetching,
-    isLoading,
-    isError,
-    refetch,
-  } = useGetRecsQuery({
-    ...filterFetchBuilder(filtersWithoutWorkload),
-    ...options,
-    ...(Object.keys(workloadParams).length ? { params: workloadParams } : {}),
-    customBasePath: envContext.BASE_URL,
-  });
-
-  const afterRuleChange = useCallback(() => {
-    refetch();
-    onRuleChange?.();
-  }, [refetch, onRuleChange]);
-
-  const debouncedSearchText = debounce(searchText, DEBOUNCE_DELAY);
-  const results = rules?.meta?.count || 0;
-
-  useEffect(() => {
-    if (!filterBuilding && selectedTags !== null) {
-      urlBuilder(filters, selectedTags);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters, selectedTags, workloads]);
-
-  const onSort = (_event, index, direction) => {
-    const orderParam = `${direction === 'asc' ? '' : '-'}${sortIndices[index]}`;
-    setSortBy({ index, direction });
-    setFilters({ ...filters, sort: orderParam, offset: 0 });
-  };
-
-  const onSetPage = (pageNumber) => {
-    const newOffset = pageNumber * filters.limit - filters.limit;
-    setFilters({ ...filters, offset: newOffset });
-  };
-
-  const toggleRulesDisabled = (rule_status) => {
-    setFilters({
-      ...filters,
-      rule_status,
-      offset: 0,
-    });
-  };
-
-  // Build rows from the old structure
-  const buildRowsFromOldFormat = () => {
-    if (!rules.data) return [];
-
-    if (rules.data.length === 0) {
-      return emptyRows(filters, toggleRulesDisabled);
-    }
-
-    return buildRows(
-      rules,
-      areAllExpanded,
-      setViewSystemsModalRule,
-      setViewSystemsModalOpen,
-      intl,
-      envContext,
-    );
-  };
-
-  const rows = buildRowsFromOldFormat();
-
-  const actionResolver = useActionsResolver(
-    rows,
-    setSelectedRule,
-    setDisableRuleOpen,
-    afterRuleChange,
-    addNotification,
-    envContext.BASE_URL,
-  );
-
-  const impactingFilterDef = impactingFilter(
-    setFilters,
-    filters,
-    hasEdgeDevices,
-  );
-
-  // Builds table filters from url params depending on the query success
-  useEffect(() => {
-    if (isTabActive && filterBuilding && !hasEdgeDevices) {
-      urlFilterBuilder(sortIndices, setSearchText, setFilters, filters);
-    }
-    if (isTabActive && filterBuilding && hasEdgeDevices) {
-      urlFilterBuilder(sortIndices, setSearchText, setFilters, {
-        ...filtersInitialState.recState,
-        ...getDefaultImpactingFilter(hasEdgeDevices),
-      });
-    }
-    setFilterBuilding(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [edgeQuerySuccess]);
-
-  useEffect(() => {
-    const sortIndex = Object.entries(sortIndices)?.find(
-      (item) => item[1] === filters.sort || `-${item[1]}` === filters.sort,
-    );
-    if (filters.sort !== undefined && sortIndex) {
-      const sortDirection = filters.sort[0] === '-' ? 'desc' : 'asc';
-      setSortBy({ index: Number(sortIndex[0]), direction: sortDirection });
-    }
-  }, [filters.sort]);
-
-  useEffect(() => {
-    if (!filterBuilding && !isLoading) {
-      const filter = { ...filters };
-      const text = searchText.length ? { text: searchText } : {};
-      delete filter.text;
-      setFilters({ ...filter, ...text, offset: 0 });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearchText]);
-
-  const activeFiltersConfig = getActiveFiltersConfig(
-    filters,
-    intl,
-    setSearchText,
-    setFilters,
-    hasEdgeDevices,
-    defaultFilters,
-  );
-
-  const isRowExpanded = (rowIndex) => expandedRows.has(rowIndex);
-
-  const setRowExpanded = (rowIndex, isExpanding) => {
-    setExpandedRows((prevExpanded) => {
-      const newExpanded = new Set(prevExpanded);
-      if (isExpanding) {
-        newExpanded.add(rowIndex);
-      } else {
-        newExpanded.delete(rowIndex);
-      }
-      return newExpanded;
-    });
-  };
-
-  const onExpandAll = () => {
-    if (areAllExpanded) {
-      // All rows are currently expanded, so collapse all rows
-      setExpandedRows(new Set());
-    } else {
-      // Expand all rows
-      const allRowIndices = new Set();
-      rows.forEach((row, idx) => {
-        if (row.parent === undefined) {
-          allRowIndices.add(idx);
-        }
-      });
-      setExpandedRows(allRowIndices);
-    }
-    setAreAllExpanded(!areAllExpanded);
-  };
-
-  const getColumnSortParams = (columnIndex) => ({
-    sortBy: {
-      index: sortBy.index,
-      direction: sortBy.direction,
-    },
-    onSort,
-    columnIndex,
-  });
+    current: { setFilter },
+  } = useStateCallbacks();
 
   return (
-    <React.Fragment>
-      {viewSystemsModalOpen && (
-        <ViewHostAcks
-          handleModalToggle={(toggleModal) =>
-            setViewSystemsModalOpen(toggleModal)
-          }
-          isModalOpen={viewSystemsModalOpen}
-          afterFn={afterRuleChange}
-          rule={viewSystemsModalRule}
-        />
-      )}
-      {disableRuleOpen && (
-        <DisableRule
-          handleModalToggle={setDisableRuleOpen}
-          isModalOpen={disableRuleOpen}
-          rule={selectedRule}
-          afterFn={afterRuleChange}
-        />
-      )}
-      <PrimaryToolbar
-        pagination={{
-          itemCount: results,
-          page: filters.offset / filters.limit + 1,
-          perPage: Number(filters.limit),
-          onSetPage(_event, page) {
-            onSetPage(page);
-          },
-          onPerPageSelect(_event, perPage) {
-            setFilters({ ...filters, limit: perPage, offset: 0 });
-          },
-          isCompact: true,
-        }}
-        exportConfig={
-          envContext.isExportEnabled && {
-            onSelect: (_e, fileType) =>
-              downloadReport(
-                'hits',
-                fileType,
-                filterFetchBuilder(filters),
-                selectedTags,
-                workloads,
-                dispatch,
-                envContext.BASE_URL,
-                '',
-                addNotification,
-                axios,
-              ),
-            tooltipText: intl.formatMessage(messages.exportData),
-          }
-        }
-        filterConfig={{
-          items: [
-            ...filterConfigItems(
-              filters,
-              setFilters,
-              searchText,
-              setSearchText,
-              toggleRulesDisabled,
-              intl,
-              isWorkloadFilterEnabled,
-            ),
-            impactingFilterDef,
-          ],
-        }}
-        activeFiltersConfig={activeFiltersConfig}
+    <EmptyState
+      filters={{ rule_status: 'enabled' }}
+      toggleRulesDisabled={(status) => setFilter?.('status', [status])}
+      {...props}
+    />
+  );
+};
+
+/**
+ * @typedef {Object} RulesTableInnerProps
+ * @property {boolean} [isTabActive=true] - Whether the recommendations tab is currently active
+ * @property {string} [pathway] - Optional pathway slug filter to restrict recommendations
+ * @property {string} [topic] - Optional topic slug filter to restrict recommendations
+ * @property {() => void} [onRuleChange] - Callback invoked when a rule status is modified (enabled/disabled)
+ */
+
+/**
+ * Inner component that renders the Rules table with BaseTableToolsTable.
+ * Handles data fetching, expandable rows, and enable/disable actions.
+ *
+ * @param {RulesTableInnerProps} props - Component props
+ * @returns {React.ReactElement} Table and modal components
+ */
+const RulesTableInner = ({
+  isTabActive = true,
+  pathway,
+  topic,
+  onRuleChange,
+}) => {
+  const envContext = useContext(EnvironmentContext);
+  const isWorkloadFilterEnabled = useFeatureFlag('advisor.workloads');
+
+  const activeFilters = isWorkloadFilterEnabled
+    ? filters
+    : filters.filter((f) => f.id !== 'workload');
+
+  const { additionalParams } = useAdvisorReduxFilters({
+    pathway,
+    topic,
+  });
+
+  const {
+    current: { reload },
+  } = useStateCallbacks();
+
+  const { data, loading, refetch, exporter } = useRecsQuery({
+    useTableState: true,
+    skip: !isTabActive,
+    params: additionalParams,
+  });
+
+  // Add itemId for expandable rows (required by TableToolsTable)
+  const items = useMemo(
+    () => (data?.data || []).map((item) => ({ ...item, itemId: item.rule_id })),
+    [data?.data],
+  );
+
+  const {
+    disableRuleModal,
+    handleDisableClick,
+    handleModalToggle,
+    handleAfterDisable,
+  } = useDisableRuleModal(reload, onRuleChange, refetch);
+
+  const { actionResolver } = useRulesTableActions({
+    onDisableClick: handleDisableClick,
+    onRuleChange,
+    refetch,
+  });
+
+  const rulesDefaults = useMemo(
+    () => ({
+      columns,
+      filters: {
+        filterConfig: activeFilters,
+        activeFilters: {
+          ...(!pathway ? { status: ['enabled'] } : {}),
+          'systems-impacted': ['true'], // From label "Systems impacted"
+        },
+        useReset: true,
+      },
+      options: {
+        sortBy: { index: 3, direction: 'desc' }, // Total Risk
+        detailsComponent: RuleDetailsWrapper,
+        detailsProps: { fullWidth: true },
+        EmptyState: RulesEmptyState,
+        exportFilename: `Advisor_hits--${new Date().toISOString().replace(/[T:]/g, '-').split('.')[0]}-utc`,
+        ...(envContext?.isDisableRecEnabled ? { actionResolver } : {}),
+        exporter: envContext?.isExportEnabled ? exporter : undefined,
+      },
+    }),
+    [
+      activeFilters,
+      actionResolver,
+      pathway,
+      envContext?.isDisableRecEnabled,
+      envContext?.isExportEnabled,
+      exporter,
+    ],
+  );
+
+  return (
+    <>
+      <AdvisorTable
+        items={items}
+        total={data?.meta?.total}
+        loading={loading}
+        variant="compact"
+        defaults={rulesDefaults}
+        aria-label="rules-table"
+        ouiaId="rules-table"
+        data-ouia-safe={!loading}
       />
-      {isFetching ? (
-        <SkeletonTable
-          columns={cols.map((c) => c.title)}
-          isExpandable
-          variant="compact"
+      {disableRuleModal.isOpen && (
+        <DisableRule
+          handleModalToggle={handleModalToggle}
+          isModalOpen={disableRuleModal.isOpen}
+          rule={disableRuleModal.rule}
+          afterFn={handleAfterDisable}
         />
-      ) : isError ? (
-        <Table>
-          <ErrorState />
-        </Table>
-      ) : (
-        <Table
-          aria-label={'rules-table'}
-          ouiaId={'rules-table'}
-          variant="compact"
-          isStickyHeader
-        >
-          <Thead>
-            <Tr>
-              <Th
-                expand={{
-                  areAllExpanded: !areAllExpanded,
-                  onToggle: onExpandAll,
-                }}
-              />
-              {cols.map((col, index) => (
-                <Th
-                  key={index}
-                  data-label={col.title}
-                  sort={col.sortable ? getColumnSortParams(index) : undefined}
-                  width={col.width}
-                  modifier={col.modifier}
-                >
-                  {col.title}
-                </Th>
-              ))}
-              {envContext.isDisableRecEnabled && <Th />}
-            </Tr>
-          </Thead>
-          <Tbody>
-            {rows.map((row, rowIndex) => {
-              // Handle empty state row
-              if (row.cells && row.cells[0]?.props?.colSpan) {
-                return (
-                  <Tr key={rowIndex}>
-                    <Td
-                      data-label={row.cells[0].title}
-                      colSpan={cols.length + 2}
-                    >
-                      {row.cells[0].title}
-                    </Td>
-                  </Tr>
-                );
-              }
-
-              // Handle child/expandable content rows
-              if (row.parent !== undefined) {
-                const parentIndex = row.parent;
-                return (
-                  <Tr key={rowIndex} isExpanded={isRowExpanded(parentIndex)}>
-                    <Td
-                      data-label={row.cells[0].title}
-                      colSpan={cols.length + 2}
-                    >
-                      <ExpandableRowContent>
-                        {row.cells[0].title}
-                      </ExpandableRowContent>
-                    </Td>
-                  </Tr>
-                );
-              }
-
-              // Handle parent/main rows
-              const isExpanded = isRowExpanded(rowIndex);
-              const actions = envContext.isDisableRecEnabled
-                ? actionResolver(row, { rowIndex })
-                : null;
-
-              return (
-                <Tr key={rowIndex} className={isExpanded ? 'expanded-row' : ''}>
-                  <Td
-                    expand={{
-                      rowIndex,
-                      isExpanded,
-                      onToggle: (_event, _rowIndex, isExpanding) =>
-                        setRowExpanded(rowIndex, isExpanding),
-                    }}
-                  />
-                  {row.cells.map((cell, cellIndex) => (
-                    <Td key={cellIndex} data-label={cols[cellIndex]?.title}>
-                      {cell.title}
-                    </Td>
-                  ))}
-                  {envContext.isDisableRecEnabled && actions && (
-                    <Td isActionCell>
-                      <ActionsColumn items={actions} />
-                    </Td>
-                  )}
-                </Tr>
-              );
-            })}
-          </Tbody>
-        </Table>
       )}
-      <TableToolbar isFooter>
-        <Pagination
-          ouiaId="page"
-          itemCount={results}
-          page={filters.offset / filters.limit + 1}
-          perPage={Number(filters.limit)}
-          onSetPage={(_e, page) => {
-            onSetPage(page);
-          }}
-          onPerPageSelect={(_e, perPage) => {
-            setFilters({ ...filters, limit: perPage, offset: 0 });
-          }}
-          widgetId={`pagination-options-menu-bottom`}
-          variant={PaginationVariant.bottom}
+    </>
+  );
+};
+
+RulesTableInner.propTypes = {
+  isTabActive: PropTypes.bool,
+  pathway: PropTypes.string,
+  topic: PropTypes.string,
+  onRuleChange: PropTypes.func,
+};
+
+/**
+ * @typedef {Object} RulesTableProps
+ * @property {boolean} [isTabActive=true] - Whether tab is active (controls data fetching)
+ * @property {string} [pathway] - Optional pathway slug filter
+ * @property {string} [topic] - Optional topic slug filter
+ * @property {() => void} [onRuleChange] - Optional callback when rule status changes
+ * @property {Object} [queryClient] - Optional TanStack QueryClient instance override
+ */
+
+/**
+ * RulesTable container integrating TableTools state, server-side queries, and row actions.
+ */
+const RulesTable = ({
+  isTabActive = true,
+  pathway,
+  topic,
+  onRuleChange,
+  queryClient,
+}) => {
+  return (
+    <QueryProviderWithUtilities {...(queryClient ? { queryClient } : {})}>
+      <TableStateProvider>
+        <RulesTableInner
+          isTabActive={isTabActive}
+          pathway={pathway}
+          topic={topic}
+          onRuleChange={onRuleChange}
         />
-      </TableToolbar>
-    </React.Fragment>
+      </TableStateProvider>
+    </QueryProviderWithUtilities>
   );
 };
 
 RulesTable.propTypes = {
   isTabActive: PropTypes.bool,
   pathway: PropTypes.string,
+  topic: PropTypes.string,
   onRuleChange: PropTypes.func,
-  defaultFilters: PropTypes.object,
+  queryClient: PropTypes.object,
 };
 
 export default RulesTable;

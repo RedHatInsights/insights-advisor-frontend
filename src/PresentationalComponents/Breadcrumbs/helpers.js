@@ -1,7 +1,6 @@
 export const buildBreadcrumbs = (location, skip) => {
   let crumbs = [];
 
-  // add base
   if (location[3]) {
     const baseNameWithCapitalLetter =
       location[3].slice(0, 1).toUpperCase() + location[3].slice(1);
@@ -11,7 +10,6 @@ export const buildBreadcrumbs = (location, skip) => {
     });
   }
 
-  // if applicable, add :id breadcrumb
   if (!skip) {
     crumbs.push({
       title: data?.description,

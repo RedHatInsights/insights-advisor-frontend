@@ -1,68 +1,69 @@
 import React from 'react';
-import Details from './Details';
-import { IntlProvider } from 'react-intl';
-import { Provider } from 'react-redux';
-import { initStore } from '../../Store';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import Details from './Details';
+import { Provider } from 'react-redux';
+import { IntlProvider } from '@redhat-cloud-services/frontend-components-translations/';
+import { initStore } from '../../Store';
+import fixtures from '../../../cypress/fixtures/recommendations.json';
+import _ from 'lodash';
+import {
+  createTestEnvironmentContext,
+  rulesTableColumnsNew,
+} from '../../../cypress/support/globals';
+import {
+  featureFlagInterceptor,
+  rulesTableApiInterceptor,
+} from '../../../cypress/support/interceptors';
+import FlagProvider from '@unleash/proxy-client-react';
+import { hasChip, removeAllFilterChipsPf6 } from '../../../cypress/utils/table';
+import {
+  waitForTableTools,
+  checkTableToolsHeaders,
+  checkTotalRiskRowOrder,
+  checkExportDropdownOptions,
+  RULES_TABLE_ROOT,
+} from '../../../cypress/utils/tabletools';
+
+import {
+  CONDITIONAL_FILTER,
+  TOOLBAR,
+} from '@redhat-cloud-services/frontend-components-utilities';
+
+import messages from '../../Messages';
 import { AccountStatContext } from '../../ZeroStateWrapper';
 import { EnvironmentContext } from '../../App';
-import fixtures from '../../../cypress/fixtures/recommendations.json';
-import { hasChip, itExportsDataToFile } from '../../../cypress/utils/table';
-import { createTestEnvironmentContext } from '../../../cypress/support/globals';
-import messages from '../../../locales/translations.json';
-import FlagProvider from '@unleash/proxy-client-react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const DEFAULT_API_BASE_PATH = '/api/insights/v1';
+const flagProviderConfig = {
+  url: 'http://localhost:8002/feature_flags',
+  clientKey: 'abc',
+  appName: 'abc',
+};
 
-/**
- * Mounts the Details component with a configurable environment context AND sets up intercepts dynamically.
- *
- * @param {boolean} hasEdgeDevices - Whether the user has Edge devices.
- * @param {object} envContextOverrides - Optional overrides for the default EnvironmentContext values.
- *
- */
-const mountComponent = (hasEdgeDevices, envContextOverrides = {}) => {
+const mountComponent = (envContextOverrides = {}, topicOverrides = {}) => {
+  featureFlagInterceptor([]);
+  cy.intercept('POST', '**/feature_flags/client/metrics', { statusCode: 200 });
+
   let envContext = createTestEnvironmentContext();
   const finalEnvContext = {
     ...envContext,
     ...envContextOverrides,
   };
 
-  const currentRequestBasePath =
-    finalEnvContext.customBasePath || DEFAULT_API_BASE_PATH;
-
-  cy.intercept('GET', '/feature_flags*', {
+  cy.intercept('GET', /\/api\/insights\/v1\/topic\/123.*/, {
     statusCode: 200,
-    body: { toggles: [] },
-  }).as('getFeatureFlag');
-
-  cy.intercept(`${currentRequestBasePath}/topic/123/`, {
-    name: 'Amazon Web Services (AWS)',
-    slug: 'aws',
-    description:
-      'Increase stability of your RHEL workloads running on Amazon Web Services by applying these recommendations.',
-    tag: 'aws',
-    featured: true,
-    enabled: true,
-    impacted_systems_count: 0,
+    body: {
+      name: 'Amazon Web Services (AWS)',
+      slug: '123',
+      description:
+        'Increase stability of your RHEL workloads running on Amazon Web Services by applying these recommendations.',
+      tag: 'aws',
+      featured: true,
+      enabled: true,
+      impacted_systems_count: 5,
+      ...topicOverrides,
+    },
   }).as('topic_details_call');
-
-  // Intercept for rules table call (general)
-  cy.intercept(
-    `${currentRequestBasePath}/rule/?impacting=true&rule_status=enabled&sort=-total_risk&limit=20&offset=0`,
-    {
-      data: [],
-    },
-  ).as('rules_table_call');
-
-  // Intercept for rules table initial call (specific filters)
-  cy.intercept(
-    `${currentRequestBasePath}/rule/?topic=123&update_method=ostree%2Cdnfyum&impacting=true&rule_status=enabled&sort=-total_risk&limit=10&offset=0`,
-    {
-      data: [],
-    },
-  ).as('rules_table_initial_call');
 
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -74,20 +75,17 @@ const mountComponent = (hasEdgeDevices, envContextOverrides = {}) => {
 
   cy.mount(
     <QueryClientProvider client={queryClient}>
-      <FlagProvider
-        config={{
-          url: 'http://localhost:8002/feature_flags',
-          clientKey: 'abc',
-          appName: 'abc',
-        }}
-      >
+      <FlagProvider config={flagProviderConfig}>
         <EnvironmentContext.Provider value={finalEnvContext}>
           <MemoryRouter initialEntries={['/topics/123']}>
-            <AccountStatContext.Provider value={{ hasEdgeDevices }}>
-              <IntlProvider messages={messages} defaultLocale="en" locale="en">
+            <AccountStatContext.Provider value={{ hasEdgeDevices: false }}>
+              <IntlProvider
+                locale={navigator.language.slice(0, 2)}
+                messages={messages}
+              >
                 <Provider store={initStore()}>
                   <Routes>
-                    <Route path="topics/:id" element={<Details />}></Route>
+                    <Route path="topics/:id" element={<Details />} />
                   </Routes>
                 </Provider>
               </IntlProvider>
@@ -99,50 +97,99 @@ const mountComponent = (hasEdgeDevices, envContextOverrides = {}) => {
   );
 };
 
-describe('Topic Details is loaded correctly for user with Edge systems', () => {
-  beforeEach(() => {
-    mountComponent(true);
-  });
+const ROOT = RULES_TABLE_ROOT;
+const TABLE_HEADERS = _.map(rulesTableColumnsNew, (it) => it.title);
+const DEFAULT_ROW_COUNT = 20;
 
-  it('Correct default filters for Recommendation table', () => {
-    cy.wait(['@rules_table_initial_call']); // This should now pass if the URL string is exact
-    hasChip('Status', 'Enabled');
-    hasChip('Systems impacted', '1 or more Conventional systems (RPM-DNF)');
-    hasChip('Systems impacted', '1 or more Immutable (OSTree)');
-  });
-});
-
-describe('Topic Details is loaded correctly for user without Edge systems', () => {
-  beforeEach(() => {
-    mountComponent(false);
-  });
-
-  it('Correct default filters for Recommendation table', () => {
-    cy.wait(['@rules_table_initial_call']);
-    hasChip('Status', 'Enabled');
-    hasChip('Systems impacted', '1 or more');
-  });
-});
-
-describe('Export', () => {
-  it(`download button not rendered if export not enabled`, () => {
-    mountComponent(true, {
-      isExportEnabled: false,
+describe('Topic Details (TableTools Implementation)', () => {
+  describe('defaults and rendering', () => {
+    beforeEach(() => {
+      rulesTableApiInterceptor(fixtures);
+      mountComponent();
+      waitForTableTools();
     });
-    cy.get('button[aria-label="Export"]').should('not.exist');
-  });
 
-  it(`download button tooltip displays the correct content if enabled`, () => {
-    mountComponent(true, {
-      isExportEnabled: true,
+    it('renders topic header and table with 6 columns', () => {
+      cy.get('.pf-v6-c-page-header, header, section').should(
+        'contain',
+        'Amazon Web Services (AWS)',
+      );
+      cy.get(TOOLBAR).should('have.length', 1);
+      cy.get(ROOT).should('have.length', 1);
+      checkTableToolsHeaders(TABLE_HEADERS);
     });
-    cy.get('button[aria-label="Export"]').first().trigger('mouseenter');
-    cy.contains('Export data').should('be.visible');
+
+    it(`pagination defaults to ${DEFAULT_ROW_COUNT} rows`, () => {
+      cy.get('.pf-v6-c-menu-toggle__text')
+        .find('b')
+        .eq(0)
+        .should('have.text', `1 - ${DEFAULT_ROW_COUNT}`);
+      cy.get(`${ROOT} tbody tr:not(.pf-v6-c-table__expandable-row)`).should(
+        'have.length',
+        DEFAULT_ROW_COUNT,
+      );
+    });
+
+    it('defaults to sorting by Total risk descending', () => {
+      cy.tableIsSortedBy('Total risk', 'descending');
+      checkTotalRiskRowOrder('descending');
+    });
+
+    it('applies default filters (Status: Enabled, Systems impacted: 1 or more)', () => {
+      hasChip('Status', 'Enabled');
+      hasChip('Systems impacted', '1 or more');
+    });
+
+    it('displays Name as the default conditional filter', () => {
+      cy.get('button[aria-label="Conditional filter toggle"]')
+        .find('span[class=ins-c-conditional-filter__value-selector]')
+        .should('have.text', 'Name');
+      cy.get(CONDITIONAL_FILTER).should('exist');
+    });
+
+    it('displays Reset filters button when filters deviate from default', () => {
+      removeAllFilterChipsPf6();
+      waitForTableTools();
+      cy.get('button').contains('Reset filters').should('exist');
+      cy.get('button').contains('Reset filters').click();
+      waitForTableTools();
+      hasChip('Status', 'Enabled');
+      hasChip('Systems impacted', '1 or more');
+      cy.get('button').contains('Reset filters').should('not.exist');
+    });
   });
 
-  it(`works and downloads report is enabled`, () => {
-    mountComponent(false);
-    itExportsDataToFile(fixtures.data, 'Insights-Advisor_hits--');
-    cy.get('@requestPdfStub').should('not.have.been.called');
+  describe('row expandability', () => {
+    beforeEach(() => {
+      rulesTableApiInterceptor(fixtures);
+      mountComponent();
+      waitForTableTools();
+    });
+
+    it('shows expand all button in table header', () => {
+      cy.get('thead th button[aria-label="Expand all rows"]').should('exist');
+    });
+  });
+
+  describe('export capability', () => {
+    beforeEach(() => {
+      rulesTableApiInterceptor(fixtures);
+    });
+
+    it('renders export dropdown with CSV and JSON options when isExportEnabled is true', () => {
+      mountComponent({ isExportEnabled: true });
+      cy.wait('@topic_details_call');
+      waitForTableTools();
+
+      checkExportDropdownOptions();
+    });
+
+    it('hides export button when isExportEnabled is false', () => {
+      mountComponent({ isExportEnabled: false });
+      cy.wait('@topic_details_call');
+      waitForTableTools();
+
+      cy.get('button[aria-label="Export"]').should('not.exist');
+    });
   });
 });

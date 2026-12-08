@@ -40,7 +40,7 @@ const flagProviderConfig = {
 };
 
 const mountComponent = (envContextOverrides = {}, pathwayOverrides = {}) => {
-  featureFlagInterceptor(['advisor-tabletools-migration']);
+  featureFlagInterceptor([]);
   cy.intercept('POST', '**/feature_flags/client/metrics', { statusCode: 200 });
 
   let envContext = createTestEnvironmentContext();

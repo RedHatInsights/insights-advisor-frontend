@@ -5,9 +5,23 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 /**
- * Helper to flatten nested params structure to match insights-client API
- * @param {object} params - Params with pagination/filters/sort structure
- * @returns {object} - Flattened params for insights-client
+ * @typedef {Object} NormalizedResponse
+ * @property {Array<any>} data - Array of record items
+ * @property {{ count?: number, total?: number }} meta - Response metadata containing total item count
+ */
+
+/**
+ * @typedef {Object} NestedQueryParams
+ * @property {Record<string, any>} [pagination] - Pagination options (limit, offset)
+ * @property {Record<string, any>} [filters] - Filter fields
+ * @property {string} [sort] - Sort criteria
+ */
+
+/**
+ * Helper to flatten nested params structure to match insights-client API.
+ *
+ * @param {NestedQueryParams} [params={}] - Params with pagination/filters/sort structure
+ * @returns {Record<string, any>} Flattened parameters for insights-client
  */
 const flattenParams = (params = {}) => {
   const { pagination, filters, sort, ...rest } = params;
@@ -26,17 +40,17 @@ const flattenParams = (params = {}) => {
 };
 
 /**
- * Normalize API response to consistent format
- * Handles different response structures from axios interceptors and test environments
- * @param {object} response - Axios response
- * @returns {object} - Normalized { data: [...], meta: { count: number } }
+ * Normalize API response to consistent format.
+ * Handles different response structures from axios interceptors and test environments.
+ *
+ * @param {any} response - Axios response object or unpacked response data
+ * @returns {NormalizedResponse} Normalized object with data array and meta count
  */
 const normalizeResponse = (response) => {
   if (!response) {
     return { data: [], meta: { count: 0 } };
   }
 
-  // Raw array returned directly by axios platform interceptor
   if (Array.isArray(response)) {
     return {
       data: response,
@@ -44,12 +58,10 @@ const normalizeResponse = (response) => {
     };
   }
 
-  // Standard API response with data and meta inside response.data
   if (response.data?.data && response.data?.meta) {
     return response.data;
   }
 
-  // Axios interceptor unwrapped: data in response.data, meta in response.meta
   if (Array.isArray(response.data) && response.meta) {
     return {
       data: response.data,
@@ -57,7 +69,6 @@ const normalizeResponse = (response) => {
     };
   }
 
-  // Fallback for array inside response.data
   if (Array.isArray(response.data)) {
     return {
       data: response.data,
@@ -69,10 +80,11 @@ const normalizeResponse = (response) => {
 };
 
 /**
- * Fetch pathways from the API
- * @param {object} axios - Axios instance with platform interceptors
- * @param {object} params - Query parameters (offset, limit, sort, filters, etc.)
- * @returns {Promise<object>} - API response { data: [...], meta: { count: number } }
+ * Fetch pathways from the API.
+ *
+ * @param {import('axios').AxiosInstance} axios - Axios instance with platform interceptors
+ * @param {Record<string, any>} [params={}] - Query parameters (offset, limit, sort, filters, etc.)
+ * @returns {Promise<NormalizedResponse>} API response normalized to { data: [...], meta: { count: number } }
  */
 export const fetchPathways = async (axios, params = {}) => {
   const api = APIFactory(window.location.origin, insightsApi, { axios });
@@ -82,11 +94,12 @@ export const fetchPathways = async (axios, params = {}) => {
 };
 
 /**
- * Fetch a single pathway by slug
- * @param {object} axios - Axios instance with platform interceptors
+ * Fetch a single pathway by slug.
+ *
+ * @param {import('axios').AxiosInstance} axios - Axios instance with platform interceptors
  * @param {string} slug - Pathway slug
- * @param {object} options - Additional query parameters
- * @returns {Promise<object>} - Pathway data
+ * @param {Record<string, any>} [options={}] - Additional query parameters
+ * @returns {Promise<any>} Pathway data object
  */
 export const fetchPathway = async (axios, slug, options = {}) => {
   const api = APIFactory(window.location.origin, insightsApi, { axios });
@@ -95,10 +108,11 @@ export const fetchPathway = async (axios, slug, options = {}) => {
 };
 
 /**
- * Fetch topics from the API
- * @param {object} axios - Axios instance with platform interceptors
- * @param {object} options - Query parameters
- * @returns {Promise<Array>} - Array of topics
+ * Fetch topics from the API.
+ *
+ * @param {import('axios').AxiosInstance} axios - Axios instance with platform interceptors
+ * @param {Record<string, any>} [options={}] - Query parameters
+ * @returns {Promise<any[]>} Array of topics
  */
 export const fetchTopics = async (axios, options = {}) => {
   const api = APIFactory(window.location.origin, insightsApi, { axios });
@@ -115,11 +129,12 @@ export const fetchTopics = async (axios, options = {}) => {
 };
 
 /**
- * Fetch a single topic by slug
- * @param {object} axios - Axios instance with platform interceptors
+ * Fetch a single topic by slug.
+ *
+ * @param {import('axios').AxiosInstance} axios - Axios instance with platform interceptors
  * @param {string} topicId - Topic slug/ID
- * @param {object} options - Additional query parameters
- * @returns {Promise<object>} - Topic data
+ * @param {Record<string, any>} [options={}] - Additional query parameters
+ * @returns {Promise<any>} Topic data object
  */
 export const fetchTopic = async (axios, topicId, options = {}) => {
   const api = APIFactory(window.location.origin, insightsApi, { axios });
@@ -127,19 +142,13 @@ export const fetchTopic = async (axios, topicId, options = {}) => {
   return response.data || response;
 };
 
-/**
- * Hook to fetch pathways from the API
- * @returns {Function} - fetchPathways function with axios pre-bound
- */
+/** Bound hook to fetch pathways. */
 export const useFetchPathways = () => {
   const axios = useAxiosWithPlatformInterceptors();
   return useMemo(() => (params) => fetchPathways(axios, params), [axios]);
 };
 
-/**
- * Hook to fetch a single pathway by slug
- * @returns {Function} - fetchPathway function with axios pre-bound
- */
+/** Bound hook to fetch a single pathway by slug. */
 export const useFetchPathway = () => {
   const axios = useAxiosWithPlatformInterceptors();
   return useMemo(
@@ -148,19 +157,13 @@ export const useFetchPathway = () => {
   );
 };
 
-/**
- * Hook to fetch topics from the API
- * @returns {Function} - fetchTopics function with axios pre-bound
- */
+/** Bound hook to fetch topics. */
 export const useFetchTopics = () => {
   const axios = useAxiosWithPlatformInterceptors();
   return useMemo(() => (options) => fetchTopics(axios, options), [axios]);
 };
 
-/**
- * Hook to fetch a single topic by slug
- * @returns {Function} - fetchTopic function with axios pre-bound
- */
+/** Bound hook to fetch a single topic by slug. */
 export const useFetchTopic = () => {
   const axios = useAxiosWithPlatformInterceptors();
   return useMemo(
@@ -170,11 +173,12 @@ export const useFetchTopic = () => {
 };
 
 /**
- * Fetch system reports for a specific inventory host ID
- * @param {object} axios - Axios instance with platform interceptors
+ * Fetch system reports for a specific inventory host ID.
+ *
+ * @param {import('axios').AxiosInstance} axios - Axios instance with platform interceptors
  * @param {string} inventoryId - Inventory UUID
- * @param {object} options - Query parameters
- * @returns {Promise<object>} - API response normalized to { data, meta }
+ * @param {Record<string, any>} [options={}] - Query parameters
+ * @returns {Promise<NormalizedResponse>} API response normalized to { data, meta }
  */
 export const fetchSystemReports = async (axios, inventoryId, options = {}) => {
   const api = APIFactory(window.location.origin, insightsApi, { axios });
@@ -185,10 +189,7 @@ export const fetchSystemReports = async (axios, inventoryId, options = {}) => {
   return normalizeResponse(response);
 };
 
-/**
- * Hook to fetch system reports from the API with bound axios instance
- * @returns {Function} - fetchSystemReports function with axios pre-bound
- */
+/** Bound hook to fetch system reports for an inventory host. */
 export const useFetchSystemReports = () => {
   const axios = useAxiosWithPlatformInterceptors();
   return useMemo(
@@ -198,13 +199,7 @@ export const useFetchSystemReports = () => {
   );
 };
 
-/**
- * TanStack Query hook to fetch a single pathway by slug
- * @param {string} slug - Pathway slug
- * @param {object} options - Query parameters
- * @param {object} queryOptions - TanStack useQuery options
- * @returns {object} - useQuery result
- */
+/** TanStack Query hook to fetch a pathway by slug. */
 export const usePathwayQuery = (slug, options = {}, queryOptions = {}) => {
   const fetchPathway = useFetchPathway();
   return useQuery({
@@ -215,13 +210,7 @@ export const usePathwayQuery = (slug, options = {}, queryOptions = {}) => {
   });
 };
 
-/**
- * TanStack Query hook to fetch a single topic by slug
- * @param {string} topicId - Topic slug/ID
- * @param {object} options - Query parameters
- * @param {object} queryOptions - TanStack useQuery options
- * @returns {object} - useQuery result
- */
+/** TanStack Query hook to fetch a topic by slug. */
 export const useTopicQuery = (topicId, options = {}, queryOptions = {}) => {
   const fetchTopic = useFetchTopic();
   return useQuery({
@@ -232,13 +221,7 @@ export const useTopicQuery = (topicId, options = {}, queryOptions = {}) => {
   });
 };
 
-/**
- * TanStack Query hook to fetch system reports by inventory ID
- * @param {string} inventoryId - Host inventory UUID
- * @param {object} options - API query parameters
- * @param {object} queryOptions - TanStack useQuery options
- * @returns {object} - useQuery result
- */
+/** TanStack Query hook to fetch system reports by inventory ID. */
 export const useSystemReportsQuery = (
   inventoryId,
   options = {},

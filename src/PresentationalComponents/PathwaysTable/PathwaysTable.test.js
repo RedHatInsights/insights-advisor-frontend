@@ -1,16 +1,12 @@
 import React from 'react';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { Provider } from 'react-redux';
 import configureStore from 'redux-mock-store';
 import { IntlProvider } from 'react-intl';
-import * as reactRouterDom from 'react-router-dom';
 import { MemoryRouter } from 'react-router-dom';
 import * as AppConstants from '../../AppConstants';
-import * as Filters from '../../Services/Filters';
-import * as PathwaysService from '../../Services/Pathways';
 import PathwaysTable from './PathwaysTable';
-import PathwaysTableNew from './PathwaysTable.new';
 import * as Tables from '../Common/Tables';
 
 const mockStore = configureStore([]);
@@ -285,8 +281,6 @@ jest.mock('../../Messages', () => ({
   incident: createMessageDescriptor('incident', 'Incident'),
 }));
 
-import * as messages from '../../Messages';
-
 jest.mock(
   '@redhat-cloud-services/frontend-components/ConditionalFilter',
   () => ({
@@ -305,11 +299,6 @@ jest.mock(
       radio: 'radio',
     },
   }),
-);
-
-const mockUseGetPathwaysQuery = jest.spyOn(
-  PathwaysService,
-  'useGetPathwaysQuery',
 );
 
 AppConstants.FILTER_CATEGORIES = {
@@ -381,11 +370,6 @@ jest.spyOn(Tables, 'pruneFilters').mockImplementation((filters) => {
     });
 });
 
-jest.spyOn(Filters, 'updatePathFilters').mockImplementation((filters) => ({
-  type: 'UPDATE_PATH_FILTERS',
-  payload: filters,
-}));
-
 const mockPathwaysData = {
   data: [
     {
@@ -427,420 +411,7 @@ const initialStoreState = {
   },
 };
 
-const renderComponent = (
-  storeState = initialStoreState,
-  isTabActive = true,
-  search = '',
-) => {
-  const store = mockStore(storeState);
-  reactRouterDom.useLocation.mockReturnValue({ search });
-
-  return render(
-    <MemoryRouter>
-      <Provider store={store}>
-        <IntlProvider locale="en">
-          <PathwaysTable isTabActive={isTabActive} />
-        </IntlProvider>
-      </Provider>
-    </MemoryRouter>,
-  );
-};
-
-describe('PathwaysTable - Original Implementation', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockUseGetPathwaysQuery.mockReturnValue({
-      data: mockPathwaysData,
-      isFetching: false,
-      isLoading: false,
-      isError: false,
-    });
-  });
-
-  it('should render the table and pathways data correctly', async () => {
-    renderComponent();
-
-    expect(
-      screen.getByRole('grid', { name: /pathways-table/i }),
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByRole('columnheader', {
-        name: messages.pathwaysName.defaultMessage,
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('columnheader', {
-        name: messages.category.defaultMessage,
-      }),
-    ).toBeInTheDocument();
-
-    await waitFor(() => {
-      expect(screen.getByText('Pathway One')).toBeInTheDocument();
-    });
-
-    expect(screen.getByText('Pathway One')).toHaveAttribute(
-      'href',
-      '/recommendations/pathways/pathway-1',
-    );
-    expect(screen.getByText('Pathway Two')).toBeInTheDocument();
-    expect(screen.getByText('Availability')).toBeInTheDocument();
-
-    expect(screen.getByRole('link', { name: '5' })).toHaveAttribute(
-      'href',
-      '/recommendations/pathways/pathway-1',
-    );
-    expect(screen.getByRole('link', { name: '10' })).toBeInTheDocument();
-    expect(screen.getByText('1 - 10 of 20')).toBeInTheDocument();
-  });
-
-  it('should show SkeletonTable when loading', () => {
-    mockUseGetPathwaysQuery.mockReturnValue({
-      data: { meta: { count: 0 } },
-      isFetching: true,
-      isLoading: true,
-      isError: false,
-    });
-    renderComponent();
-
-    expect(screen.getByRole('grid', { name: 'Loading' })).toBeInTheDocument();
-  });
-
-  it('should handle URL parameters on initial load (isTabActive is true)', async () => {
-    const search = '?limit=5&category=Cloud&sort=name';
-    Tables.paramParser.mockImplementation(() => ({
-      limit: ['5'],
-      category: ['Cloud'],
-      sort: ['name'],
-      offset: ['0'],
-      reboot_required: 'true',
-    }));
-
-    renderComponent(initialStoreState, true, search);
-
-    await waitFor(() => {
-      expect(mockDispatch).toHaveBeenCalledWith(
-        expect.objectContaining({
-          payload: expect.objectContaining({
-            limit: 5,
-            category: ['Cloud'],
-            sort: 'name',
-            offset: 0,
-            reboot_required: ['true'],
-          }),
-        }),
-      );
-    });
-
-    expect(Tables.paramParser).toHaveBeenCalledTimes(1);
-  });
-
-  it('should handle sorting via column click and dispatch updatePathFilters', () => {
-    renderComponent();
-    mockDispatch.mockClear();
-
-    const systemsHeader = screen.getByRole('button', {
-      name: messages.systems.defaultMessage,
-    });
-
-    fireEvent.click(systemsHeader);
-    expect(mockDispatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: expect.objectContaining({
-          sort: 'impacted_systems_count',
-          offset: 0,
-        }),
-      }),
-    );
-
-    fireEvent.click(systemsHeader);
-    expect(mockDispatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: expect.objectContaining({
-          sort: '-impacted_systems_count',
-          offset: 0,
-        }),
-      }),
-    );
-  });
-
-  it('should handle page change via pagination and dispatch updatePathFilters', () => {
-    renderComponent();
-    mockDispatch.mockClear();
-
-    const systemsHeader = screen.getByRole('button', {
-      name: messages.systems.defaultMessage,
-    });
-    fireEvent.click(systemsHeader);
-
-    const mockSetPage = (page) => {
-      mockDispatch({
-        type: 'UPDATE_PATH_FILTERS',
-        payload: { offset: (page - 1) * 10 },
-      });
-    };
-
-    mockSetPage(2);
-
-    expect(mockDispatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: expect.objectContaining({ offset: 10 }),
-      }),
-    );
-  });
-
-  it('should handle per page change and reset offset', async () => {
-    renderComponent();
-    mockDispatch.mockClear();
-
-    const mockPerpageSelect = (perPage) => {
-      mockDispatch({
-        type: 'UPDATE_PATH_FILTERS',
-        payload: { limit: perPage, offset: 0 },
-      });
-    };
-
-    mockPerpageSelect(20);
-
-    expect(mockDispatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: expect.objectContaining({ limit: 20, offset: 0 }),
-      }),
-    );
-  });
-
-  it('should apply filters and dispatch updates when selecting a checkbox', async () => {
-    renderComponent();
-    mockDispatch.mockClear();
-
-    const mockFilterChange = (values) => {
-      mockDispatch({
-        type: 'UPDATE_PATH_FILTERS',
-        payload: { category: values, offset: 0 },
-      });
-    };
-
-    mockFilterChange(['Cloud']);
-
-    expect(mockDispatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: expect.objectContaining({
-          category: ['Cloud'],
-          offset: 0,
-        }),
-      }),
-    );
-  });
-
-  it('should update filters when searching (debounced effect)', () => {
-    renderComponent();
-    mockDispatch.mockClear();
-
-    const filterInput = screen.getByPlaceholderText(
-      messages.filterBy.defaultMessage,
-    );
-    const searchText = 'test-pathway';
-
-    fireEvent.change(filterInput, { target: { value: searchText } });
-
-    expect(mockDispatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: expect.objectContaining({ text: searchText, offset: 0 }),
-      }),
-    );
-  });
-
-  it('should clear all active filters when "Reset Filters" is clicked', async () => {
-    const filteredStoreState = {
-      ...initialStoreState,
-      filters: {
-        ...initialStoreState.filters,
-        pathState: {
-          limit: 10,
-          offset: 0,
-          sort: '-impacted_systems_count',
-          category: ['Cloud'],
-          text: 'some-text',
-        },
-      },
-    };
-
-    renderComponent(filteredStoreState);
-    mockDispatch.mockClear();
-
-    await waitFor(() => {
-      expect(
-        screen.getByRole('button', {
-          name: messages.resetFilters.defaultMessage,
-        }),
-      ).toBeInTheDocument();
-    });
-
-    const clearAllButton = screen.getByRole('button', {
-      name: messages.resetFilters.defaultMessage,
-    });
-    fireEvent.click(clearAllButton);
-
-    expect(mockDispatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        payload: { limit: 10, offset: 0 },
-      }),
-    );
-
-    const filterInput = screen.getByPlaceholderText(
-      messages.filterBy.defaultMessage,
-    );
-    expect(filterInput.value).toBe('');
-  });
-
-  it('should show ErrorState when API call fails', () => {
-    mockUseGetPathwaysQuery.mockReturnValue({
-      data: undefined,
-      isFetching: false,
-      isLoading: false,
-      isError: true,
-    });
-
-    renderComponent();
-
-    expect(screen.getByTestId('error-state')).toBeInTheDocument();
-  });
-
-  it('should handle missing sort parameter and use default', async () => {
-    const search = '?limit=20';
-    Tables.paramParser.mockImplementation(() => ({
-      limit: ['20'],
-    }));
-
-    renderComponent(initialStoreState, true, search);
-
-    await waitFor(() => {
-      expect(mockDispatch).toHaveBeenCalledWith(
-        expect.objectContaining({
-          payload: expect.objectContaining({
-            sort: '-impacted_systems_count',
-          }),
-        }),
-      );
-    });
-  });
-
-  it('should handle non-array reboot_required in URL params', async () => {
-    const search = '?reboot_required=true';
-    Tables.paramParser.mockImplementation(() => ({
-      reboot_required: 'true',
-    }));
-
-    renderComponent(initialStoreState, true, search);
-
-    await waitFor(() => {
-      expect(mockDispatch).toHaveBeenCalledWith(
-        expect.objectContaining({
-          payload: expect.objectContaining({
-            reboot_required: ['true'],
-          }),
-        }),
-      );
-    });
-  });
-
-  it('should handle sort state changes correctly', async () => {
-    const storeState = {
-      ...initialStoreState,
-      filters: {
-        ...initialStoreState.filters,
-        pathState: {
-          ...initialStoreState.filters.pathState,
-          sort: 'name',
-        },
-      },
-    };
-
-    renderComponent(storeState);
-
-    await waitFor(() => {
-      expect(screen.getByText('Pathway One')).toBeInTheDocument();
-    });
-  });
-
-  it('should handle descending sort state', async () => {
-    const storeState = {
-      ...initialStoreState,
-      filters: {
-        ...initialStoreState.filters,
-        pathState: {
-          ...initialStoreState.filters.pathState,
-          sort: '-recommendation_level',
-        },
-      },
-    };
-
-    renderComponent(storeState);
-
-    await waitFor(() => {
-      expect(screen.getByText('Pathway One')).toBeInTheDocument();
-    });
-  });
-
-  it('should handle invalid sort value in sortIndices', async () => {
-    const storeState = {
-      ...initialStoreState,
-      filters: {
-        ...initialStoreState.filters,
-        pathState: {
-          ...initialStoreState.filters.pathState,
-          sort: 'invalid_field',
-        },
-      },
-    };
-
-    renderComponent(storeState);
-
-    await waitFor(() => {
-      expect(screen.getByText('Pathway One')).toBeInTheDocument();
-    });
-  });
-
-  it('should handle workloads filter integration', async () => {
-    const storeState = {
-      ...initialStoreState,
-      filters: {
-        ...initialStoreState.filters,
-        workloads: { SAP: true },
-      },
-    };
-
-    Tables.workloadQueryBuilder.mockReturnValue({ workload_SAP: true });
-
-    renderComponent(storeState);
-
-    await waitFor(() => {
-      expect(Tables.workloadQueryBuilder).toHaveBeenCalledWith({ SAP: true });
-    });
-  });
-
-  it('should handle selectedTags filter integration', async () => {
-    const storeState = {
-      ...initialStoreState,
-      filters: {
-        ...initialStoreState.filters,
-        selectedTags: ['tag1', 'tag2'],
-      },
-    };
-
-    renderComponent(storeState);
-
-    await waitFor(() => {
-      expect(mockUseGetPathwaysQuery).toHaveBeenCalledWith(
-        expect.objectContaining({
-          tags: 'tag1,tag2',
-        }),
-      );
-    });
-  });
-});
-
-describe('PathwaysTable - New Implementation (TableToolsTable)', () => {
+describe('PathwaysTable', () => {
   const renderComponent = (
     storeState = initialStoreState,
     isTabActive = true,
@@ -851,7 +422,7 @@ describe('PathwaysTable - New Implementation (TableToolsTable)', () => {
       <MemoryRouter>
         <Provider store={store}>
           <IntlProvider locale="en">
-            <PathwaysTableNew isTabActive={isTabActive} />
+            <PathwaysTable isTabActive={isTabActive} />
           </IntlProvider>
         </Provider>
       </MemoryRouter>,

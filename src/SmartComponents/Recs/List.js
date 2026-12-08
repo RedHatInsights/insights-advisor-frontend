@@ -37,8 +37,6 @@ import {
 } from '@patternfly/react-icons';
 import DownloadExecReport from '../../PresentationalComponents/ExecutiveReport/Download';
 import { EnvironmentContext } from '../../App';
-import { useFeatureFlag } from '../../Utilities/Hooks';
-
 const PathwaysTable = lazy(
   () =>
     import(
@@ -46,28 +44,12 @@ const PathwaysTable = lazy(
     ),
 );
 
-const PathwaysTableNew = lazy(
-  () =>
-    import(
-      /* webpackChunkName: 'PathwaysTableNew' */ '../../PresentationalComponents/PathwaysTable/PathwaysTable.new'
-    ),
-);
-
-const RulesTableNew = lazy(
-  () =>
-    import(
-      /* webpackChunkName: 'RulesTableNew' */ '../../PresentationalComponents/RulesTable/RulesTable.new'
-    ),
-);
-
 const List = () => {
   const { pathname } = useLocation();
   const navigate = useInsightsNavigate();
-  const useNewPathwaysTable = useFeatureFlag('advisor-tabletools-migration');
-  const useNewRulesTable = useFeatureFlag('advisor-tabletools-migration');
   const envContext = useContext(EnvironmentContext);
   const intl = useIntl();
-  const { defaultFilters } = useAnsibleWorkloadDefault();
+  useAnsibleWorkloadDefault();
 
   useEffect(() => {
     envContext.updateDocumentTitle('Recommendations - Advisor');
@@ -188,18 +170,10 @@ const List = () => {
                       </Bullseye>
                     }
                   >
-                    {useNewRulesTable ? (
-                      <RulesTableNew
-                        isTabActive={activeTab === RECOMMENDATIONS_TAB}
-                        onRuleChange={handleRuleChange}
-                      />
-                    ) : (
-                      <RulesTable
-                        isTabActive={activeTab === RECOMMENDATIONS_TAB}
-                        onRuleChange={handleRuleChange}
-                        defaultFilters={defaultFilters}
-                      />
-                    )}
+                    <RulesTable
+                      isTabActive={activeTab === RECOMMENDATIONS_TAB}
+                      onRuleChange={handleRuleChange}
+                    />
                   </Suspense>
                 </Tab>
                 <Tab
@@ -221,15 +195,7 @@ const List = () => {
                         </Bullseye>
                       }
                     >
-                      {useNewPathwaysTable ? (
-                        <PathwaysTableNew
-                          isTabActive={activeTab === PATHWAYS_TAB}
-                        />
-                      ) : (
-                        <PathwaysTable
-                          isTabActive={activeTab === PATHWAYS_TAB}
-                        />
-                      )}
+                      <PathwaysTable isTabActive={activeTab === PATHWAYS_TAB} />
                     </Suspense>
                   )}
                 </Tab>
@@ -242,14 +208,7 @@ const List = () => {
                   </Bullseye>
                 }
               >
-                {useNewRulesTable ? (
-                  <RulesTableNew onRuleChange={handleRuleChange} />
-                ) : (
-                  <RulesTable
-                    onRuleChange={handleRuleChange}
-                    defaultFilters={defaultFilters}
-                  />
-                )}
+                <RulesTable onRuleChange={handleRuleChange} />
               </Suspense>
             )}
           </StackItem>
