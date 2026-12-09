@@ -14,6 +14,7 @@ export const waitForTableTools = (
   if (networkAlias) {
     cy.wait(networkAlias);
   }
+  cy.get(rootSelector, { timeout: 10000 }).should('exist');
   cy.get('[aria-label="Loading"]', { timeout: 10000 }).should('not.exist');
   cy.get(`${rootSelector}[data-ouia-safe="true"]`, { timeout: 10000 }).should(
     'exist',

@@ -240,11 +240,6 @@ export const pathwaysTableApiInterceptor = (fixtures) => {
         );
       }
 
-      // Default settled request detection (when table state finishes initial mount)
-      if (url.searchParams.has('sort') && url.searchParams.has('limit')) {
-        req.alias = 'getDefaultPathways';
-      }
-
       const totalCount = filteredData.length;
       const metaCount = fixtures.meta ? fixtures.meta.count : totalCount;
 
