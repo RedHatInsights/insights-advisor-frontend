@@ -2,7 +2,8 @@ name: Cleanup PR cache
 
 on:
   schedule:
-    - cron: '0 0 * * *'
+    # Run once daily at 02:00 UTC
+    - cron: '0 2 * * *'
   workflow_dispatch:
 
 jobs:
@@ -29,9 +30,9 @@ jobs:
           fi
 
           echo "Fetching closed and merged pull requests..."
-          CLOSED_PRS=$(gh pr list --repo "$GH_REPO" --state closed --limit 100 --json number,headRefName,headRepositoryOwner)
+          CLOSED_PRS=$(gh pr list --repo "$GH_REPO" --state closed --limit 1000 --json number,headRefName)
 
-          OPEN_PR_BRANCHES=$(gh pr list --repo "$GH_REPO" --state open --limit 100 --json headRefName --jq '.[].headRefName' | sort -u)
+          OPEN_PR_BRANCHES=$(gh pr list --repo "$GH_REPO" --state open --limit 1000 --json headRefName --jq '.[].headRefName' | sort -u)
 
           CACHES_TO_DELETE=()
 
@@ -74,16 +75,13 @@ jobs:
             [ -z "$cid" ] && continue
             echo "Deleting cache ID: $cid"
 
-            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-              -X DELETE \
-              -H "Accept: application/vnd.github+json" \
-              -H "Authorization: Bearer ${GH_TOKEN}" \
-              "https://api.github.com/repos/${GH_REPO}/actions/caches/${cid}")
-
-            if [ "$HTTP_CODE" -eq 204 ] || [ "$HTTP_CODE" -eq 200 ] || [ "$HTTP_CODE" -eq 404 ]; then
+            if OUTPUT=$(gh cache delete "$cid" 2>&1); then
+              DELETED=$((DELETED + 1))
+            elif echo "$OUTPUT" | grep -qiE "not found|404"; then
+              echo "Cache $cid already deleted or expired (404)."
               DELETED=$((DELETED + 1))
             else
-              echo "ERROR: Failed to delete cache $cid (HTTP $HTTP_CODE)"
+              echo "ERROR: Failed to delete cache $cid: $OUTPUT"
               FAILED=$((FAILED + 1))
             fi
           done
