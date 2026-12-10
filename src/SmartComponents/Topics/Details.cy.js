@@ -15,7 +15,10 @@ import {
   rulesTableApiInterceptor,
 } from '../../../cypress/support/interceptors';
 import FlagProvider from '@unleash/proxy-client-react';
-import { hasChip, removeAllFilterChipsPf6 } from '../../../cypress/utils/table';
+import {
+  hasChip,
+  selectConditionalFilterOption,
+} from '../../../cypress/utils/table';
 import {
   waitForTableTools,
   checkTableToolsHeaders,
@@ -148,11 +151,14 @@ describe('Topic Details (TableTools Implementation)', () => {
     });
 
     it('displays Reset filters button when filters deviate from default', () => {
-      removeAllFilterChipsPf6();
+      selectConditionalFilterOption('Name');
+      cy.get('[aria-label="text input"]').click();
+      cy.get('[aria-label="text input"]').type('test{enter}');
       waitForTableTools();
+      hasChip('Name', 'test');
       cy.get('button').contains('Reset filters').should('exist');
       cy.get('button').contains('Reset filters').click();
-      waitForTableTools();
+      waitForTableTools(RULES_TABLE_ROOT, false);
       hasChip('Status', 'Enabled');
       hasChip('Systems impacted', '1 or more');
       cy.get('button').contains('Reset filters').should('not.exist');
