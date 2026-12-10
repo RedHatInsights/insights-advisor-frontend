@@ -65,6 +65,11 @@ jobs:
             fi
           done < <(echo "$CLOSED_PRS" | jq -c '.[]')
 
+          if [ "${#CACHES_TO_DELETE[@]}" -eq 0 ]; then
+            echo "No PR caches eligible for cleanup. Exiting."
+            exit 0
+          fi
+
           UNIQUE_CACHE_IDS=($(printf "%s\n" "${CACHES_TO_DELETE[@]}" | sort -u))
           echo "Identified ${#UNIQUE_CACHE_IDS[@]} cache(s) eligible for cleanup."
 
