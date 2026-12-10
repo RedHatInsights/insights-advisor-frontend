@@ -265,6 +265,112 @@ describe('SystemAdvisor (TableTools Implementation)', () => {
     });
   });
 
+  describe('remediation execution and payload verification (GAP-SA-01)', () => {
+    const reportsWithPlaybooks = [
+      {
+        rule: {
+          rule_id: 'remediation_rule_1|REM_RULE_1',
+          description: 'Kernel parameters incorrect',
+          publish_date: '2026-01-01T00:00:00Z',
+          total_risk: 4,
+        },
+        resolution: {
+          has_playbook: true,
+        },
+        impacted_date: '2026-01-02T00:00:00Z',
+      },
+      {
+        rule: {
+          rule_id: 'remediation_rule_2|REM_RULE_2',
+          description: 'Security vulnerability in package',
+          publish_date: '2026-01-01T00:00:00Z',
+          total_risk: 2,
+        },
+        resolution: {
+          has_playbook: true,
+        },
+        impacted_date: '2026-01-02T00:00:00Z',
+      },
+    ];
+
+    it('executes dataProvider with { issues, systems } on conventional host, triggers notification, and resets selection', () => {
+      cy.window().then((win) => {
+        const dataProviderSpy = cy.spy().as('dataProviderSpy');
+        const onRemediationCreatedSpy = cy.spy().as('onRemediationCreatedSpy');
+
+        win.__scalprum__.factories.remediations.modules['./RemediationButton'] =
+          {
+            __esModule: true,
+            default: ({
+              children,
+              isDisabled,
+              dataProvider,
+              onRemediationCreated,
+            }) => {
+              const React = require('react');
+              return React.createElement(
+                'button',
+                {
+                  disabled: Boolean(isDisabled),
+                  'data-testid': 'plan-remediation-button',
+                  onClick: async () => {
+                    const payload = await dataProvider();
+                    dataProviderSpy(payload);
+                    const mockResult = {
+                      remediation: true,
+                      getNotification: () => ({
+                        variant: 'success',
+                        title: 'Remediation plan created successfully',
+                      }),
+                    };
+                    onRemediationCreated?.(mockResult);
+                    onRemediationCreatedSpy(mockResult);
+                  },
+                },
+                children,
+              );
+            },
+          };
+      });
+
+      mountComponent({}, {}, undefined, reportsWithPlaybooks);
+      waitForSystemAdvisor(false);
+
+      // 1. Initial state: "Plan remediation" button is disabled
+      cy.contains('button', 'Plan remediation').should('be.disabled');
+
+      // 2. Select first recommendation row checkbox
+      cy.get(`${ROOT} tbody tr:first input[type="checkbox"]`).click({
+        force: true,
+      });
+
+      // 3. Button transitions to enabled
+      cy.contains('button', 'Plan remediation').should('not.be.disabled');
+
+      // 4. Click "Plan remediation"
+      cy.contains('button', 'Plan remediation').click();
+
+      // 5. Assert dataProvider payload contract matches selected rule and host systemId
+      cy.get('@dataProviderSpy').should('have.been.calledOnce');
+      cy.get('@dataProviderSpy').should('have.been.calledWith', {
+        issues: [
+          {
+            id: 'advisor:remediation_rule_1|REM_RULE_1',
+            description: 'Kernel parameters incorrect',
+          },
+        ],
+        systems: [SYSTEM_ID],
+      });
+
+      // 6. Assert selection is reset and button disabled again
+      cy.get(`${ROOT} tbody tr:first input[type="checkbox"]`).should(
+        'not.be.checked',
+      );
+      cy.contains('button', 'Plan remediation').should('be.disabled');
+      cy.get('@onRemediationCreatedSpy').should('have.been.calledOnce');
+    });
+  });
+
   describe('conditional filters', () => {
     beforeEach(() => {
       mountComponent();

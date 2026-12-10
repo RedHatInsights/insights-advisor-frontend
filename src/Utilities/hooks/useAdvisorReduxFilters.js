@@ -8,9 +8,10 @@ import { workloadQueryBuilder } from '../../PresentationalComponents/Common/Tabl
 const useAdvisorReduxFilters = (additionalFilters = {}) => {
   const selectedTags = useSelector(({ filters }) => filters.selectedTags);
   const workloads = useSelector(({ filters }) => filters.workloads);
+  const serializedAdditionalFilters = JSON.stringify(additionalFilters);
 
   const additionalParams = useMemo(() => {
-    let params = { ...additionalFilters };
+    let params = JSON.parse(serializedAdditionalFilters || '{}');
 
     if (selectedTags?.length) {
       params.tags = selectedTags.join(',');
@@ -21,7 +22,7 @@ const useAdvisorReduxFilters = (additionalFilters = {}) => {
     }
 
     return params;
-  }, [selectedTags, workloads, JSON.stringify(additionalFilters)]);
+  }, [selectedTags, workloads, serializedAdditionalFilters]);
 
   return {
     additionalParams,

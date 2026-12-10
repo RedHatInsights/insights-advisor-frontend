@@ -440,4 +440,76 @@ describe('RulesTable (TableTools Implementation)', () => {
       cy.get('button[aria-label="Export"]').should('not.exist');
     });
   });
+
+  describe('empty states and disabled rules transition (GAP-RT-01)', () => {
+    const disabledRule = {
+      rule_id: 'disabled_rule_alpha|DISABLED_RULE_ALPHA',
+      description: 'Disabled kernel parameter recommendation',
+      publish_date: '2026-01-01T00:00:00Z',
+      total_risk: 3,
+      impacted_systems_count: 3,
+      playbook_count: 1,
+      rule_status: 'disabled',
+      resolution_set: [
+        {
+          has_playbook: true,
+          resolution: 'Update kernel boot parameters',
+          resolution_risk: { name: 'Moderate', risk: 2 },
+        },
+      ],
+      impact: { name: 'Moderate', impact: 3 },
+      likelihood: 3,
+      category: { id: 3, name: 'Stability' },
+    };
+
+    it('transitions from zero enabled rules empty state to disabled rules view', () => {
+      cy.intercept('GET', /\/api\/insights\/v1\/rule.*/, (req) => {
+        const url = new URL(req.url);
+        const status = url.searchParams.get('rule_status');
+        if (status === 'disabled') {
+          req.reply({
+            statusCode: 200,
+            body: {
+              data: [disabledRule],
+              meta: { count: 1, total: 1 },
+            },
+          });
+        } else {
+          req.reply({
+            statusCode: 200,
+            body: {
+              data: [],
+              meta: { count: 0, total: 0 },
+            },
+          });
+        }
+      }).as('getRules');
+
+      mountComponent();
+      cy.wait('@getRules');
+
+      cy.get('.pf-v6-c-empty-state').should('be.visible');
+      cy.contains('No recommendations').should('be.visible');
+      cy.contains(
+        'None of your connected systems are affected by enabled recommendations.',
+      ).should('be.visible');
+      hasChip('Status', 'Enabled');
+
+      cy.contains('button', 'Include disabled recommendations')
+        .should('be.visible')
+        .click();
+
+      cy.wait('@getRules')
+        .its('request.url')
+        .should('include', 'rule_status=disabled');
+
+      hasChip('Status', 'Disabled');
+      cy.contains('Disabled kernel parameter recommendation').should(
+        'be.visible',
+      );
+      cy.contains('button', 'Include disabled recommendations').should(
+        'not.exist',
+      );
+    });
+  });
 });

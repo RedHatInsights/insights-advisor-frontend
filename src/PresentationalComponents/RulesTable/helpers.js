@@ -1,6 +1,7 @@
 import React from 'react';
 import { FormattedMessage } from 'react-intl';
 import { Content } from '@patternfly/react-core';
+import messages from '../../Messages';
 
 /**
  * @typedef {Object} EmptyStateMessageEntry
@@ -14,7 +15,7 @@ import { Content } from '@patternfly/react-core';
  * @returns {Record<'enabled'|'disabled'|'rhdisabled'|'default', EmptyStateMessageEntry>} Status-to-message mapping
  */
 export const messageMapping = () => {
-  const title = <FormattedMessage id="rulestable.norulehits.title" />;
+  const title = <FormattedMessage {...messages.rulesTableNoRuleHitsTitle} />;
 
   return {
     enabled: {
@@ -22,10 +23,14 @@ export const messageMapping = () => {
       body: (
         <>
           <Content component="p">
-            <FormattedMessage id="rulestable.norulehits.enabledrulesbody" />
+            <FormattedMessage
+              {...messages.rulesTableNoRuleHitsEnabledRulesBody}
+            />
           </Content>
           <Content component="p">
-            <FormattedMessage id="rulestable.norulehits.enabledrulesbodysecondline" />
+            <FormattedMessage
+              {...messages.rulesTableNoRuleHitsEnabledRulesBodySecondLine}
+            />
           </Content>
         </>
       ),
@@ -35,7 +40,9 @@ export const messageMapping = () => {
       body: (
         <>
           <Content component="p">
-            <FormattedMessage id="rulestable.norules.disabledrulesbody" />
+            <FormattedMessage
+              {...messages.rulesTableNoRuleHitsDisabledRulesBody}
+            />
           </Content>
         </>
       ),
@@ -44,7 +51,9 @@ export const messageMapping = () => {
       title,
       body: (
         <Content component="p">
-          <FormattedMessage id="rulestable.norules.redhatdisabledrulesbody" />
+          <FormattedMessage
+            {...messages.rulesTableNoRuleHitsRedHatDisabledRulesBody}
+          />
         </Content>
       ),
     },
@@ -52,7 +61,7 @@ export const messageMapping = () => {
       title,
       body: (
         <Content component="p">
-          <FormattedMessage id="noRecommendations" />
+          <FormattedMessage {...messages.noRecommendations} />
         </Content>
       ),
     },

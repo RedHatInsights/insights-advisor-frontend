@@ -69,7 +69,7 @@ export const useRbac = (requestedPerms, app = 'advisor') => {
       setAllPerms(permissions);
       setLoading(false);
     });
-  }, []);
+  }, [app, chrome?.getUserPermissions, chrome?.auth?.getUserPermissions]);
 
   if (loading) {
     return [requestedPerms.map(() => []), true];
