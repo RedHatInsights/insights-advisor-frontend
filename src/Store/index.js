@@ -2,19 +2,15 @@ import { combineReducers, configureStore } from '@reduxjs/toolkit';
 import { entitiesDetailsReducer, systemReducer } from './AppReducer';
 
 import { Acks } from '../Services/Acks';
-import { Pathways } from '../Services/Pathways';
 import { Recs } from '../Services/Recs';
-import { Systems } from '../Services/Systems';
 import { Topics } from '../Services/Topics';
 import filters from '../Services/Filters';
 import promiseMiddleware from 'redux-promise-middleware';
 import { SystemVariety } from '../Services/SystemVariety';
 
 const reducer = {
-  [Pathways.reducerPath]: Pathways.reducer,
   [Recs.reducerPath]: Recs.reducer,
   [Topics.reducerPath]: Topics.reducer,
-  [Systems.reducerPath]: Systems.reducer,
   [Acks.reducerPath]: Acks.reducer,
   [SystemVariety.reducerPath]: SystemVariety.reducer,
   filters,
@@ -25,9 +21,7 @@ const reducer = {
 const getMiddlewares = (appMiddlewares) => {
   const middlewares = [
     promiseMiddleware,
-    Pathways.middleware,
     Recs.middleware,
-    Systems.middleware,
     Topics.middleware,
     Acks.middleware,
     SystemVariety.middleware,

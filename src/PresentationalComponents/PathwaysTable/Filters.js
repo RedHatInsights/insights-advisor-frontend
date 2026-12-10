@@ -3,9 +3,6 @@ import {
   PATHWAYS_FILTER_CATEGORIES as PFC,
 } from '../../AppConstants';
 
-/**
- * Text filter for pathway name search
- */
 export const nameFilter = {
   type: 'text',
   label: 'Name',
@@ -13,15 +10,11 @@ export const nameFilter = {
   id: 'text',
   placeholder: 'Filter by name',
   filterSerialiser: (value) => {
-    // Text filters come as arrays from TableToolsTable
     const textValue = Array.isArray(value) ? value[0] : value;
     return textValue ? { text: textValue } : {};
   },
 };
 
-/**
- * Checkbox filter for pathway categories (Availability, Performance, Security, Stability)
- */
 export const categoryFilter = {
   type: 'checkbox',
   label: 'Category',
@@ -34,9 +27,6 @@ export const categoryFilter = {
   },
 };
 
-/**
- * Checkbox filter for pathways with incident associations
- */
 export const incidentFilter = {
   type: 'checkbox',
   label: 'Incidents',
@@ -52,9 +42,6 @@ export const incidentFilter = {
   },
 };
 
-/**
- * Checkbox filter for pathways requiring system reboot
- */
 export const rebootFilter = {
   type: 'checkbox',
   label: 'Reboot required',
@@ -70,7 +57,4 @@ export const rebootFilter = {
   },
 };
 
-/**
- * Returns array of all filter configurations for PathwaysTable.
- */
 export default [nameFilter, categoryFilter, incidentFilter, rebootFilter];

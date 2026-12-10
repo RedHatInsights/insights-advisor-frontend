@@ -12,21 +12,7 @@ import {
 } from './helpers';
 
 /**
- * Generic hook to use an Advisor API endpoint
- * Similar to compliance-frontend's useTableToolsQuery
- *
- * @param {string} endpoint - Name of the insights-client endpoint (e.g., 'pathwayList', 'ruleList')
- * @param {object} options - Query options
- * @param {object} options.params - Additional params to pass to the API
- * @param {string|string[]} options.requiredParams - Required parameter names
- * @param {boolean} options.useTableState - Whether to use table state from TableStateProvider
- * @param {boolean} options.batched - Whether to use batched queries
- * @param {boolean} options.skip - Skip the query
- * @param {object} options.batch - Batch options
- * @param {boolean} options.onlyTotal - Only fetch the total count
- * @param {Function} options.convertToArray - Function to convert params object to array for API call
- * @param {object} options.useQueryOptions - Additional options for useQueryWithUtilities
- * @returns {object} Query result with data, loading, error, etc.
+ * Generic query hook connecting insights-client endpoints to bastilian-tabletools.
  */
 const useTableToolsQuery = (
   endpoint,

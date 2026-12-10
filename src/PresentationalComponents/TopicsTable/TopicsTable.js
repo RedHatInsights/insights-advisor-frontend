@@ -1,23 +1,48 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import { useFeatureFlag } from '../../Utilities/Hooks';
-import TopicsTableOriginal from './TopicsTable.original';
-import TopicsTableNew from './TopicsTable.new';
+import { TimesCircleIcon } from '@patternfly/react-icons';
+import MessageState from '../MessageState/MessageState';
+import { StaticTableToolsTable } from 'bastilian-tabletools';
+import { SkeletonTable } from '@patternfly/react-component-groups';
+import columns from './Columns';
+import filters from './Filters';
 
 /**
- * Topics table with feature flag toggle between original and tabletools implementations.
- * Uses 'advisor-tabletools-migration' feature flag to switch between:
- * - TopicsTableOriginal: Legacy PatternFly table implementation
- * - TopicsTableNew: bastilian-tabletools implementation
+ * Topics table displaying category groups with client-side filter and sort.
  */
 const TopicsTable = ({ props }) => {
-  const useNewTable = useFeatureFlag('advisor-tabletools-migration');
+  // eslint-disable-next-line react/prop-types
+  const { data: topics = [], isLoading, isFetching, isError } = props;
 
-  if (useNewTable) {
-    return <TopicsTableNew props={props} />;
+  if (isError) {
+    return (
+      <MessageState
+        icon={TimesCircleIcon}
+        title="No topics"
+        text="This is a list of topics. Topics are a grouping construct that help users view and manage recommendations at a higher, aggregated level than individual recommendations."
+      />
+    );
   }
 
-  return <TopicsTableOriginal props={props} />;
+  if (isLoading || isFetching) {
+    return <SkeletonTable columns={columns.map((c) => c.title)} />;
+  }
+
+  return (
+    <StaticTableToolsTable
+      items={topics}
+      columns={columns}
+      filters={{ filterConfig: filters }}
+      options={{
+        pagination: false,
+        perPage: topics.length,
+        sortBy: {
+          index: 1,
+          direction: 'desc',
+        },
+      }}
+    />
+  );
 };
 
 TopicsTable.propTypes = {

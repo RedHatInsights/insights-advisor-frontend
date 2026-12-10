@@ -11,10 +11,6 @@ import {
 } from '@patternfly/react-core/dist/esm/components/Tooltip/Tooltip';
 import * as AppConstants from '../../AppConstants';
 
-/**
- * Cell component for Recommendation name/description
- * Shows: Link to recommendation + RuleLabels (incident, playbook, etc.)
- */
 export const RecommendationCell = (props) => {
   const { rule_id, description } = props;
 
@@ -33,10 +29,6 @@ RecommendationCell.propTypes = {
   description: PropTypes.string.isRequired,
 };
 
-/**
- * Cell component for Modified date
- * Shows: Relative date format (e.g., "2 days ago")
- */
 export const ModifiedCell = ({ publish_date }) => {
   return <DateFormat date={publish_date} variant="relative" />;
 };
@@ -45,10 +37,6 @@ ModifiedCell.propTypes = {
   publish_date: PropTypes.string.isRequired,
 };
 
-/**
- * Cell component for Category
- * Shows: Category icon + label
- */
 export const CategoryCell = ({ category }) => {
   return <CategoryLabel labelList={[category]} isCompact />;
 };
@@ -57,10 +45,6 @@ CategoryCell.propTypes = {
   category: PropTypes.object.isRequired,
 };
 
-/**
- * Cell component for Total Risk
- * Shows: Risk badge with tooltip explanation
- */
 export const TotalRiskCell = ({ total_risk }) => {
   return (
     <Tooltip
@@ -82,10 +66,6 @@ TotalRiskCell.propTypes = {
   total_risk: PropTypes.number.isRequired,
 };
 
-/**
- * Cell component for Systems Exposed count
- * Shows: Link to recommendation (if enabled) or plain count (if disabled)
- */
 export const SystemsCell = ({
   rule_status,
   rule_id,
@@ -108,10 +88,6 @@ SystemsCell.propTypes = {
   impacted_systems_count: PropTypes.number.isRequired,
 };
 
-/**
- * Cell component for Remediation type
- * Shows: "Playbook" or "Manual" based on playbook_count
- */
 export const RemediationCell = ({ playbook_count }) => {
   return (
     <div className="ins-c-center-text">

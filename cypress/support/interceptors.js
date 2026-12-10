@@ -171,6 +171,8 @@ export const rulesTableApiInterceptor = (fixtures) => {
         'sort',
         'rule_status',
         'impacting',
+        'topic',
+        'pathway',
       ];
       const hasExtraFilters = Array.from(url.searchParams.keys()).some(
         (key) => !defaultParams.includes(key),

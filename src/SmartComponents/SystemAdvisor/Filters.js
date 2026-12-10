@@ -13,9 +13,6 @@ const escapeRegExpForJsonQuery = (value) => {
   return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\\\$&');
 };
 
-/**
- * Text search filter configuration by rule description.
- */
 export const textFilter = {
   type: 'text',
   label: 'Description',
@@ -31,9 +28,6 @@ export const textFilter = {
   },
 };
 
-/**
- * Total risk multi-select filter configuration.
- */
 export const totalRiskFilter = {
   type: 'checkbox',
   label: capitalize(FILTER_CATEGORIES.total_risk.title),
@@ -51,9 +45,6 @@ export const totalRiskFilter = {
   },
 };
 
-/**
- * Category multi-select filter configuration with name/ID mapping.
- */
 export const categoryFilter = {
   type: 'checkbox',
   label: capitalize(FILTER_CATEGORIES.category.title),
@@ -79,9 +70,6 @@ export const categoryFilter = {
   },
 };
 
-/**
- * Playbook availability filter configuration.
- */
 export const playbookFilter = {
   type: 'checkbox',
   label: capitalize(FILTER_CATEGORIES.has_playbook.title),
@@ -99,4 +87,8 @@ export const playbookFilter = {
   },
 };
 
+/**
+ * Ordered array of static filter configurations for SystemAdvisor.
+ * @type {SystemAdvisorFilterItem[]}
+ */
 export default [textFilter, totalRiskFilter, categoryFilter, playbookFilter];

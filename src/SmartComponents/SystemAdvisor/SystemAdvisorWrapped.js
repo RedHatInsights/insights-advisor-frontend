@@ -1,5 +1,5 @@
 import React, { useContext } from 'react';
-import { BaseSystemAdvisor } from './SystemAdvisor';
+import SystemAdvisor from './SystemAdvisor';
 import PropTypes from 'prop-types';
 import { EnvironmentContext } from '../../App';
 import MessageState from '../../PresentationalComponents/MessageState/MessageState';
@@ -22,7 +22,7 @@ const SystemAdvisorWrapped = ({ ...props }) => {
       text={messages.permsBody.defaultMessage}
     />
   ) : (
-    <BaseSystemAdvisor {...props} inventoryId={inventoryId} entity={entity} />
+    <SystemAdvisor {...props} inventoryId={inventoryId} entity={entity} />
   );
 };
 

@@ -39,8 +39,7 @@ export const ZeroStateWrapper = ({ children }) => {
 
   useEffect(() => {
     setHasConventionalSystems(conventional?.total > 0);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conventionalQuerySuccess]);
+  }, [conventional?.total, conventionalQuerySuccess]);
 
   useEffect(() => {
     if (conventErrorMessage?.status) {
@@ -51,7 +50,13 @@ export const ZeroStateWrapper = ({ children }) => {
         description: `${JSON.stringify(conventErrorMessage?.data)}`,
       });
     }
-  }, [conventionalError]);
+  }, [
+    addNotification,
+    conventErrorMessage?.data,
+    conventErrorMessage?.status,
+    conventionalError,
+    intl,
+  ]);
 
   const hasSystems = hasConventionalSystems;
 
