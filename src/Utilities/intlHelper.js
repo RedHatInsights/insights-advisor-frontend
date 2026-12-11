@@ -11,7 +11,6 @@ import { ruleResolutionRisk } from '../PresentationalComponents/Common/Tables';
 
 export const strong = (str) => <strong>{str}</strong>;
 
-// takes `messageIds` list and formats the messages using `values`
 export const formatMessages = (intl, messageIds, values) =>
   Object.fromEntries(
     messageIds.map((id) => [

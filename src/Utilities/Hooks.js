@@ -57,11 +57,13 @@ export const matchPermissions = (permissionA, permissionB) => {
 };
 
 /**
- * Checks whether user has particular permissions
- * @param {array} requestedPerms - array of strings each representing a permission (defined in constants.js > PERMISSIONS)
- * @param app - application to get permissions for
- * @returns {array} - array where first element is an array of bools, representing each permission from parameter array,
- * second element is bool whether permissions are loading
+ * Checks whether user has particular permissions from Red Hat Insights Chrome.
+ *
+ * @param {string[]} requestedPerms - Array of strings each representing a permission (defined in constants.js > PERMISSIONS)
+ * @param {string} [app='advisor'] - Application name to query permissions for
+ * @returns {[boolean[], boolean]} Tuple where:
+ *   - First element is an array of booleans corresponding to each requested permission
+ *   - Second element is a boolean indicating whether permissions are still loading
  */
 export const useRbac = (requestedPerms, app = 'advisor') => {
   const [allPerms, setAllPerms] = useState([]);
@@ -75,7 +77,7 @@ export const useRbac = (requestedPerms, app = 'advisor') => {
       setAllPerms(permissions);
       setLoading(false);
     });
-  }, []);
+  }, [app, chrome?.getUserPermissions, chrome?.auth?.getUserPermissions]);
 
   if (loading) {
     return [requestedPerms.map(() => []), true];
@@ -167,10 +169,14 @@ export const useIopEnvironmentContext = () => {
 };
 
 /**
- * Hook to coordinate overview dashboard refetching when rules change
- * @returns {object} - { handleOverviewRefetchReady, handleRuleChange }
- * - handleOverviewRefetchReady: callback to register the overview refetch function
- * - handleRuleChange: callback to trigger overview refetch after a rule changes
+ * Hook to coordinate overview dashboard refetching when rules change.
+ *
+ * @returns {{
+ *   handleOverviewRefetchReady: (refetchFn: Function) => void,
+ *   handleRuleChange: () => void
+ * }} Object containing:
+ * - `handleOverviewRefetchReady`: Callback to register the overview refetch function
+ * - `handleRuleChange`: Callback to trigger overview refetch after a rule changes
  */
 export const useOverviewRefetchOnRuleChange = () => {
   const overviewRefetchRef = useRef(null);

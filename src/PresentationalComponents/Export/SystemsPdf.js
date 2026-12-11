@@ -9,7 +9,7 @@ import { exportNotifications } from '../../AppConstants';
 import { EnvironmentContext } from '../../App';
 import { useAddNotification } from '@redhat-cloud-services/frontend-components-notifications';
 
-const SystemsPdf = ({ filters }) => {
+const SystemsPdf = ({ filters, isDisabled = false }) => {
   const [loading, setLoading] = useState(false);
   const selectedTags = useSelector(
     ({ AdvisorStore }) => AdvisorStore?.selectedTags,
@@ -53,7 +53,7 @@ const SystemsPdf = ({ filters }) => {
     <Button
       onClick={dataFetch}
       variant="plain"
-      isDisabled={loading || !envContext.isExportEnabled}
+      isDisabled={isDisabled || loading || !envContext.isExportEnabled}
       className="pf-v6-c-menu__item adv-c-dropdown-systems-pdf__menu-item"
     >
       Export to PDF
@@ -64,6 +64,7 @@ const SystemsPdf = ({ filters }) => {
 SystemsPdf.propTypes = {
   filters: PropTypes.object,
   systemsCount: PropTypes.number,
+  isDisabled: PropTypes.bool,
 };
 
 export default SystemsPdf;
