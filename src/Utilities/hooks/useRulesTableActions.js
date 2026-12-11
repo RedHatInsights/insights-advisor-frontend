@@ -6,6 +6,13 @@ import useEnableRule from './useEnableRule';
 import { EnvironmentContext } from '../../App';
 
 /**
+ * @typedef {Object} UseRulesTableActionsOptions
+ * @property {Function} onDisableClick - Callback to open disable modal
+ * @property {Function} [onRuleChange] - Callback invoked after successful rule changes
+ * @property {Function} [refetch] - Function to refetch query data
+ */
+
+/**
  * Hook for RulesTable action resolver
  *
  * Provides actionResolver function for bastilian-tabletools
@@ -15,11 +22,8 @@ import { EnvironmentContext } from '../../App';
  * - Enable rule: DELETE /ack/{rule_id} - handled directly via useEnableRule
  * - Disable rule: Opens DisableRule modal via callback
  *
- * @param {Object} options
- * @param {Function} options.onDisableClick - Callback to open disable modal
- * @param {Function} options.onRuleChange - Callback invoked after successful rule changes
- * @param {Function} options.refetch - Function to refetch query data
- * @returns {Object} { actionResolver } - Function for table options
+ * @param {UseRulesTableActionsOptions} options - Options containing callbacks and refetchers
+ * @returns {{ actionResolver: (row: Object) => Array<Object> }} Action resolver function for table options
  */
 const useRulesTableActions = ({ onDisableClick, onRuleChange, refetch }) => {
   const intl = useIntl();

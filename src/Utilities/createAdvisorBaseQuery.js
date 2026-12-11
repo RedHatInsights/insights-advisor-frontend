@@ -1,6 +1,45 @@
 import instance from '@redhat-cloud-services/frontend-components-utilities/interceptors';
 import Qs from 'qs';
 
+/**
+ * @typedef {Object} CreateAdvisorBaseQueryOptions
+ * @property {string} [baseUrl=''] - Default base URL for API requests
+ */
+
+/**
+ * @typedef {Object} AdvisorBaseQueryArgs
+ * @property {string} [url] - Endpoint path or URL with optional existing query string
+ * @property {Record<string, string>} [headers] - Optional custom HTTP headers
+ * @property {any} [options] - Payload data for mutating methods or query parameters for GET-like methods
+ * @property {string|Record<string, any>} [search] - Additional search parameters to append
+ * @property {string} [method='get'] - HTTP method (e.g. 'get', 'post', 'put', 'delete')
+ * @property {string} [customBasePath] - Base path override
+ * @property {string} [inventoryBasePath] - Base path override for inventory endpoints
+ * @property {any} [data] - Request body data
+ * @property {Record<string, any>} [params] - Query string parameters
+ */
+
+/**
+ * @typedef {Object} AdvisorBaseQuerySuccess
+ * @property {any} data - Axios response data unwrapped
+ */
+
+/**
+ * @typedef {Object} AdvisorBaseQueryFailure
+ * @property {{ status?: number, data?: any }} error - Error status and error payload
+ */
+
+/**
+ * @typedef {AdvisorBaseQuerySuccess | AdvisorBaseQueryFailure} AdvisorBaseQueryResult
+ */
+
+/**
+ * Creates an RTK Query baseQuery function configured with platform axios interceptors,
+ * custom base path overrides, query string concatenation, and repeat-format qs parameter serialization.
+ *
+ * @param {CreateAdvisorBaseQueryOptions} [options={}] - Base query options
+ * @returns {(args: AdvisorBaseQueryArgs|string) => Promise<AdvisorBaseQueryResult>} RTK Query baseQuery function
+ */
 export const createAdvisorBaseQuery = ({
   baseUrl: defaultBaseUrl = '',
 } = {}) => {

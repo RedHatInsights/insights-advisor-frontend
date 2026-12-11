@@ -1,12 +1,26 @@
 import { useState, useCallback } from 'react';
 
 /**
+ * @typedef {Object} DisableRuleModalState
+ * @property {boolean} isOpen - Whether the disable rule modal is open
+ * @property {Object|null} rule - Target rule data to disable
+ */
+
+/**
+ * @typedef {Object} UseDisableRuleModalReturn
+ * @property {DisableRuleModalState} disableRuleModal - Modal state object
+ * @property {(params: { rule_id: string, rule_status: string }) => void} handleDisableClick - Opens modal for rule
+ * @property {(isOpen: boolean) => void} handleModalToggle - Toggles modal open/close state
+ * @property {() => void} handleAfterDisable - Executes reload, refetch, and onRuleChange post-disable
+ */
+
+/**
  * Hook for managing disable rule modal state and interactions
  *
- * @param {Function} reload - Function to reload table data
- * @param {Function} onRuleChange - Optional callback when rule changes
- * @param {Function} refetch - Function to refetch query data
- * @returns {Object} Modal state and handlers
+ * @param {Function} [reload] - Function to reload table data
+ * @param {Function} [onRuleChange] - Optional callback when rule changes
+ * @param {Function} [refetch] - Function to refetch query data
+ * @returns {UseDisableRuleModalReturn} Modal state and handlers
  */
 const useDisableRuleModal = (reload, onRuleChange, refetch) => {
   const [disableRuleModal, setDisableRuleModal] = useState({

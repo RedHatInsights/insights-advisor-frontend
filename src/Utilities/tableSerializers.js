@@ -1,9 +1,22 @@
 import snakeCase from 'lodash/snakeCase';
 
 /**
- * Converts TableToolsTable pagination state to Advisor API format
- * @param {object} state - { page: number, perPage: number }
- * @returns {object} - { offset: number, limit: number }
+ * @typedef {Object} PaginationState
+ * @property {number} [page] - Current page number (1-based)
+ * @property {number} [perPage] - Number of items per page
+ */
+
+/**
+ * @typedef {Object} SerializedPagination
+ * @property {number} [offset] - Number of items to skip
+ * @property {number} [limit] - Number of items to fetch
+ */
+
+/**
+ * Converts TableToolsTable pagination state to Advisor API format.
+ *
+ * @param {PaginationState} [state] - Current table pagination state
+ * @returns {SerializedPagination} Offset and limit pagination parameters
  */
 export const paginationSerialiser = ({ perPage, page } = {}) => {
   if (perPage && page) {
@@ -14,10 +27,23 @@ export const paginationSerialiser = ({ perPage, page } = {}) => {
 };
 
 /**
- * Converts TableToolsTable sort state to Advisor API format
- * @param {object} sortState - { index: number, direction: 'asc'|'desc' }
- * @param {array} columns - Table columns array with sortable property (e.g., { title: 'Name', sortable: 'description' })
- * @returns {string} - "-field_name" or "field_name"
+ * @typedef {Object} SortState
+ * @property {number} [index] - Column index currently sorted
+ * @property {'asc'|'desc'} [direction] - Sort direction
+ */
+
+/**
+ * @typedef {Object} SortableColumn
+ * @property {string} [sortable] - Backend field name used for sorting
+ */
+
+/**
+ * Converts TableToolsTable sort state to Advisor API format.
+ * Prepends '-' for descending sort order.
+ *
+ * @param {SortState} [sortState] - Current sort state
+ * @param {SortableColumn[]} [columns] - Table columns array with sortable property
+ * @returns {string|undefined} Sorted field name (e.g., "-description" or "description")
  */
 export const sortSerialiser = ({ index, direction } = {}, columns) => {
   return (
@@ -25,6 +51,15 @@ export const sortSerialiser = ({ index, direction } = {}, columns) => {
     `${direction === 'desc' ? '-' : ''}${columns[index].sortable}`
   );
 };
+
+/**
+ * @typedef {Object} FilterConfig
+ * @property {string} [id] - Filter unique identifier
+ * @property {string} [label] - Display label
+ * @property {string} [filterAttribute] - Target attribute or query parameter name
+ * @property {string} [type] - Filter type ('text' | 'checkbox' | 'radio')
+ * @property {(value: any, filterConfig: FilterConfig, currentParams: Record<string, any>) => Record<string, any>} [filterSerialiser] - Custom filter serializer
+ */
 
 /**
  * Converts TableToolsTable filter state to Advisor API format using per-filter serializers.
@@ -36,22 +71,27 @@ export const sortSerialiser = ({ index, direction } = {}, columns) => {
  * Our filter configs use snake_case IDs (e.g., "reboot_required"), so we normalize
  * kebab-case to snake_case for matching.
  *
- * @param {object} state - Filter state from table (e.g., { "reboot-required": ["true"] })
- * @param {array} filters - Filter configurations with optional filterSerialiser functions
- * @returns {object} - API-compatible filter params
+ * @param {Record<string, any>} [state] - Filter state from table (e.g., { "reboot-required": ["true"] })
+ * @param {FilterConfig[]} [filters] - Filter configurations with optional filterSerialiser functions
+ * @returns {Record<string, any>} API-compatible filter parameters
  */
 export const filtersSerialiser = (state, filters) => {
   return Object.entries(state || {}).reduce((params, [filterId, value]) => {
     const normalizedFilterId = filterId.replace(/-/g, '_');
 
-    const filterConfig = filters.find(
-      (f) =>
+    const filterConfig = filters.find((f) => {
+      const labelKebab = f.label?.toLowerCase().replace(/\s+/g, '-');
+      const labelSnake = f.label?.toLowerCase().replace(/\s+/g, '_');
+      return (
         f.id === filterId ||
         f.id === normalizedFilterId ||
         f.label?.toLowerCase() === filterId ||
+        labelKebab === filterId ||
+        labelSnake === normalizedFilterId ||
         f.filterAttribute === filterId ||
-        f.filterAttribute === normalizedFilterId,
-    );
+        f.filterAttribute === normalizedFilterId
+      );
+    });
 
     if (!filterConfig) return params;
 
@@ -89,9 +129,11 @@ export const filtersSerialiser = (state, filters) => {
 };
 
 /**
- * Converts table filter parameters to snake_case query format for the backend export endpoint
- * @param {object} params - Table filter params (e.g., { ruleStatus: 'enabled', totalRisk: ['4', '3'] })
- * @returns {object} - Backend-compatible query params (e.g., { rule_status: 'enabled', total_risk: '4,3' })
+ * Converts table filter parameters to snake_case query format for the backend export endpoint.
+ * Joins array values with commas and converts camelCase keys to snake_case.
+ *
+ * @param {Record<string, any>} [params={}] - Table filter params (e.g., { ruleStatus: 'enabled', totalRisk: ['4', '3'] })
+ * @returns {Record<string, string|number|boolean>} Backend-compatible query params (e.g., { rule_status: 'enabled', total_risk: '4,3' })
  */
 export const toExportParams = (params = {}) =>
   Object.entries(params).reduce((acc, [key, val]) => {

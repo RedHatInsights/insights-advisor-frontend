@@ -3,11 +3,21 @@ import { useSelector } from 'react-redux';
 import { workloadQueryBuilder } from '../../PresentationalComponents/Common/Tables';
 
 /**
+ * @typedef {Object} AdvisorReduxFiltersReturn
+ * @property {Record<string, any>} additionalParams - Merged parameter object containing global tags, workloads, and table-specific filters
+ * @property {string[]} [selectedTags] - Active global tags array selected in chrome
+ * @property {Record<string, any>} [workloads] - Active global workloads object selected in chrome
+ */
+
+/**
  * Centralized hook for merging Redux global filters (tags, workloads)
  * with additional table-specific params (pathway, topic, etc.)
  *
  * This hook eliminates duplicated Redux integration code that was
  * repeated in PathwaysTable and RulesTable implementations.
+ *
+ * Internally stabilizes `additionalFilters` via JSON serialization to avoid
+ * unnecessary memo recalculations when caller passes inline object literals.
  *
  * **Problem it solves:**
  * Before this hook, each table had ~15 lines of duplicated code:
@@ -18,8 +28,8 @@ import { workloadQueryBuilder } from '../../PresentationalComponents/Common/Tabl
  * **After:**
  * Just one line: `const { additionalParams } = useAdvisorReduxFilters()`
  *
- * @param {Object} additionalFilters - Table-specific params (pathway, topic, etc.)
- * @returns {Object} - {additionalParams, selectedTags, workloads}
+ * @param {Record<string, any>} [additionalFilters={}] - Table-specific params (pathway, topic, etc.)
+ * @returns {AdvisorReduxFiltersReturn} Object containing additionalParams, selectedTags, and workloads
  *
  * @example
  * // PathwaysTable - only needs global filters
@@ -35,10 +45,11 @@ const useAdvisorReduxFilters = (additionalFilters = {}) => {
   // Get global filters from Redux store
   const selectedTags = useSelector(({ filters }) => filters.selectedTags);
   const workloads = useSelector(({ filters }) => filters.workloads);
+  const serializedAdditionalFilters = JSON.stringify(additionalFilters);
 
   // Merge global filters with table-specific params
   const additionalParams = useMemo(() => {
-    let params = { ...additionalFilters };
+    let params = JSON.parse(serializedAdditionalFilters || '{}');
 
     // Add tags filter if any tags are selected
     // Converts array ['RHEL8', 'Production'] to string 'RHEL8,Production'
@@ -53,7 +64,7 @@ const useAdvisorReduxFilters = (additionalFilters = {}) => {
     }
 
     return params;
-  }, [selectedTags, workloads, JSON.stringify(additionalFilters)]);
+  }, [selectedTags, workloads, serializedAdditionalFilters]);
 
   return {
     additionalParams,
