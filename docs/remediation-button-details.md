@@ -440,7 +440,7 @@ export const fetchResolutionsData = async (selectedRules, inventoryId) => {
 };
 ```
 
-**Standard Flow** (`useProcessRemediation` in SystemAdvisorAssets.js:104):
+**Standard Flow** (`useProcessRemediation` in `SystemAdvisor.js`):
 ```javascript
 export const useProcessRemediation = (inventoryId) =>
   useCallback(
@@ -691,8 +691,7 @@ if (pathway) {
 | `src/PresentationalComponents/Inventory/Inventory.js` | Reusable inventory table with remediation | `Inventory` component |
 | `src/PresentationalComponents/Inventory/helpers.js` | Inventory helper functions | `iopResolutionsMapper`, `getEntities`, `allCurrentSystemIds` |
 | `src/SmartComponents/SystemAdvisor/SystemAdvisor.js` | System details page | `SystemAdvisor` component |
-| `src/SmartComponents/SystemAdvisor/SystemAdvisorAssets.js` | System advisor helpers | `useProcessRemediation`, `useBuildRows` |
-| `src/SmartComponents/SystemAdvisor/helpers.js` | System advisor utilities | `fetchResolutionsData` |
+| `src/SmartComponents/SystemAdvisor/helpers.js` | System advisor helpers | `fetchResolutionsData`, `isAbortError` |
 | `src/SmartComponents/HybridInventoryTabs/ConventionalSystems/RecommendationSystems.js` | Recommendation systems tab | `ConventionalSystems` component |
 | `src/SmartComponents/HybridInventoryTabs/ConventionalSystems/PathwaySystems.js` | Pathway systems tab | `PathwaySystems` component |
 | `src/Modules/SystemDetail.js` | System detail module entry | `SystemDetail` component |

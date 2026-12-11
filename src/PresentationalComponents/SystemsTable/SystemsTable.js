@@ -387,7 +387,10 @@ const SystemsTable = ({ defaultFilters }) => {
               data-ouia-component-type="PF6/DropdownItem"
               data-ouia-component-id="DownloadPDF"
             >
-              <SystemsPdf filters={pdfFilters} />
+              <SystemsPdf
+                filters={pdfFilters}
+                isDisabled={!envContext.isExportEnabled}
+              />
             </li>,
           ],
           isDisabled: !envContext.isExportEnabled,

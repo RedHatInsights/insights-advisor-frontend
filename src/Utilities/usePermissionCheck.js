@@ -5,13 +5,21 @@ import { useRbac } from './Hooks';
 import { useDefaultWorkspace } from './useDefaultWorkspace';
 
 /**
+ * @typedef {[canExport: boolean, canDisableRec: boolean, canViewRecs: boolean, isLoading: boolean]} AdvisorPermissionsTuple
+ * Tuple indicating recommendation capabilities and loading state:
+ * - `canExport`: Whether the user has permission to export data.
+ * - `canDisableRec`: Whether the user has permission to disable or enable recommendations.
+ * - `canViewRecs`: Whether the user has permission to view recommendations.
+ * - `isLoading`: Whether the permission checks are still resolving.
+ */
+
+/**
  * RBAC v1 permission check for Advisor recommendations.
  * Reads the user's `advisor` permissions from Chrome and derives the
  * export / disable-recommendation / view-recommendations capability flags.
  * Used when the Kessel migration flag is off.
  *
- *  @returns {[boolean, boolean, boolean, boolean]} Tuple of
- *    `[canExport, canDisableRec, canViewRecs, isLoading]`.
+ * @returns {AdvisorPermissionsTuple} Tuple of `[canExport, canDisableRec, canViewRecs, isLoading]`.
  */
 export const useRbacV1Permissions = () => {
   const [[canExport, canDisableRec, canViewRecs], isLoading] = useRbac([
@@ -43,8 +51,7 @@ export const useRbacV1Permissions = () => {
  * Returns all-false while the workspace resolves, and all-false if the workspace
  * cannot be resolved or the check errors.
  *
- *  @returns {[boolean, boolean, boolean, boolean]} Tuple of
- *    `[canExport, canDisableRec, canViewRecs, isLoading]`.
+ * @returns {AdvisorPermissionsTuple} Tuple of `[canExport, canDisableRec, canViewRecs, isLoading]`.
  */
 export const useKesselPermissions = () => {
   const { workspaceId, isLoading: workspaceLoading } = useDefaultWorkspace();

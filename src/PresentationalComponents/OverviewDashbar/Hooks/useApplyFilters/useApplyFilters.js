@@ -16,17 +16,12 @@ import {
 function useApplyFilters(changeTab) {
   const dispatch = useDispatch();
 
-  // the initial filters state in recommendations table
   const { recState: defaultFilters } = filtersInitialState;
 
-  // This function is used to apply filters to the recommendations table
-  // It resets the values to be the default values, and then adds the values that are passed to it in Addedfilters
   const applyFilters = (addedFilters) => {
     dispatch(updateRecFilters({ ...defaultFilters, ...addedFilters }));
   };
 
-  // this function is used to apply filters to the recommendations table based on the title of the card that was clicked
-  // also, it changes the tab to the recommendations tab (only if the title matches one of the recommendations titles: critical, important, or incidents)
   const onClickFilterByName = (title) => {
     switch (title) {
       case INCIDENTS:

@@ -12,21 +12,27 @@ import {
 } from './helpers';
 
 /**
- * Generic hook to use an Advisor API endpoint
- * Similar to compliance-frontend's useTableToolsQuery
+ * @typedef {Object} TableToolsQueryOptions
+ * @property {Record<string, any>} [params] - Additional params to pass to the API
+ * @property {string|string[]} [requiredParams] - Required parameter names to validate before firing query
+ * @property {boolean} [useTableState] - Whether to use table state from TableStateProvider (pagination, sort, filters)
+ * @property {boolean} [batched] - Whether to use batched queries
+ * @property {boolean} [skip] - Skip executing the query
+ * @property {Object} [batch] - Batch options
+ * @property {boolean} [onlyTotal] - Only fetch the total count (uses TOTAL_REQUEST_PARAMS)
+ * @property {Function} [convertToArray] - Function to convert params object to array for API call
+ * @property {Object} [useQueryOptions] - Additional options for useQueryWithUtilities
+ */
+
+/**
+ * Generic hook to use an Advisor API endpoint.
+ *
+ * Connects insights-client endpoints to tabletools, providing
+ * automatic parameter compilation, caching, and state synchronization.
  *
  * @param {string} endpoint - Name of the insights-client endpoint (e.g., 'pathwayList', 'ruleList')
- * @param {object} options - Query options
- * @param {object} options.params - Additional params to pass to the API
- * @param {string|string[]} options.requiredParams - Required parameter names
- * @param {boolean} options.useTableState - Whether to use table state from TableStateProvider
- * @param {boolean} options.batched - Whether to use batched queries
- * @param {boolean} options.skip - Skip the query
- * @param {object} options.batch - Batch options
- * @param {boolean} options.onlyTotal - Only fetch the total count
- * @param {Function} options.convertToArray - Function to convert params object to array for API call
- * @param {object} options.useQueryOptions - Additional options for useQueryWithUtilities
- * @returns {object} Query result with data, loading, error, etc.
+ * @param {TableToolsQueryOptions} [options={}] - Query options
+ * @returns {Object} Query result object with data, loading, error, refetch, etc.
  */
 const useTableToolsQuery = (
   endpoint,
