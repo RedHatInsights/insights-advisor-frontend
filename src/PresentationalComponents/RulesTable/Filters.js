@@ -3,8 +3,31 @@ import { FILTER_CATEGORIES } from '../../AppConstants';
 const capitalize = (str) => str.charAt(0).toUpperCase() + str.slice(1);
 
 /**
- * Factory for multi-value checkbox filters (total_risk, res_risk, impact, likelihood, category)
+ * @typedef {Object} FilterCategoryConfig
+ * @property {string} title - Human-readable category title
+ * @property {string} urlParam - URL parameter name for the category
+ * @property {Array<{ label: string, value: string|number }>} values - Available filter options
+ */
+
+/**
+ * @typedef {Object} TableFilterItem
+ * @property {string} type - Filter input type ('text' | 'checkbox' | 'radio')
+ * @property {string} label - Display label in filter dropdown
+ * @property {string} filterAttribute - Target attribute key
+ * @property {string} id - Filter unique ID
+ * @property {string} urlParam - URL query parameter name
+ * @property {string} [placeholder] - Placeholder text for text input
+ * @property {Array<{ label: string, value: string|number }>} [items] - Selectable options
+ * @property {(value: any) => Record<string, any>} filterSerialiser - Serializer converting selection to API query parameters
+ */
+
+/**
+ * Factory for multi-value checkbox filters (total_risk, res_risk, impact, likelihood, category).
  * Sends array of selected values as the API param when non-empty.
+ *
+ * @param {FilterCategoryConfig} fc - Category configuration from FILTER_CATEGORIES
+ * @param {string} apiParam - Backend query parameter key name
+ * @returns {TableFilterItem} Filter definition object for tabletools
  */
 const createMultiValueFilter = (fc, apiParam) => ({
   type: 'checkbox',
@@ -20,9 +43,13 @@ const createMultiValueFilter = (fc, apiParam) => ({
 });
 
 /**
- * Factory for boolean checkbox filters (incident, has_playbook, reboot)
+ * Factory for boolean checkbox filters (incident, has_playbook, reboot).
  * When exactly one option is selected, sends it as the API param.
  * When both are selected (or none), sends no filter — "both selected = no filter".
+ *
+ * @param {FilterCategoryConfig} fc - Category configuration from FILTER_CATEGORIES
+ * @param {string} apiParam - Backend query parameter key name
+ * @returns {TableFilterItem} Filter definition object for tabletools
  */
 const createBooleanFilter = (fc, apiParam) => ({
   type: 'checkbox',
@@ -58,21 +85,25 @@ export const totalRiskFilter = createMultiValueFilter(
   FILTER_CATEGORIES.total_risk,
   'totalRisk',
 );
+
 /** Resolution Risk checkbox filter */
 export const resolutionRiskFilter = createMultiValueFilter(
   FILTER_CATEGORIES.res_risk,
   'resRisk',
 );
+
 /** Impact checkbox filter */
 export const impactFilter = createMultiValueFilter(
   FILTER_CATEGORIES.impact,
   'impact',
 );
+
 /** Likelihood checkbox filter */
 export const likelihoodFilter = createMultiValueFilter(
   FILTER_CATEGORIES.likelihood,
   'likelihood',
 );
+
 /** Category checkbox filter */
 export const categoryFilter = createMultiValueFilter(
   FILTER_CATEGORIES.category,
@@ -84,16 +115,19 @@ export const incidentFilter = createBooleanFilter(
   FILTER_CATEGORIES.incident,
   'incident',
 );
+
 /** Has Playbook checkbox filter (boolean: both selected = no filter) */
 export const playbookFilter = createBooleanFilter(
   FILTER_CATEGORIES.has_playbook,
   'hasPlaybook',
 );
+
 /** Reboot Required checkbox filter (boolean: both selected = no filter) */
 export const rebootFilter = createBooleanFilter(
   FILTER_CATEGORIES.reboot,
   'reboot',
 );
+
 /**
  * Status filter (checkbox: enabled/disabled/rhdisabled, single-select)
  */
