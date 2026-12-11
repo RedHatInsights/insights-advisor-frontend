@@ -1,5 +1,6 @@
 import React from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import RulesTable from './RulesTable';
 import { Provider } from 'react-redux';
 import { IntlProvider } from '@redhat-cloud-services/frontend-components-translations/';
@@ -8,47 +9,37 @@ import fixtures from '../../../cypress/fixtures/recommendations.json';
 import _ from 'lodash';
 import {
   createTestEnvironmentContext,
-  rulesTableColumns,
+  rulesTableColumnsNew,
 } from '../../../cypress/support/globals';
 import {
+  featureFlagInterceptor,
+  rulesTableApiInterceptor,
+} from '../../../cypress/support/interceptors';
+import FlagProvider from '@unleash/proxy-client-react';
+import {
   hasChip,
-  itExportsDataToFile,
   removeAllFilterChipsPf6,
   selectConditionalFilterOption,
 } from '../../../cypress/utils/table';
+import {
+  waitForTableTools,
+  checkExportDropdownOptions,
+  RULES_TABLE_ROOT,
+} from '../../../cypress/utils/tabletools';
 
 import {
-  changePagination,
   checkPaginationTotal,
-  checkPaginationValues,
   checkRowCounts,
   checkTableHeaders,
   CONDITIONAL_FILTER,
   MENU_ITEM,
-  PAGINATION_VALUES,
   TOOLBAR,
 } from '@redhat-cloud-services/frontend-components-utilities';
 
 import messages from '../../Messages';
 import { AccountStatContext } from '../../ZeroStateWrapper';
-import {
-  // eslint-disable-next-line no-unused-vars
-  cumulativeCombinations,
-  cypressApplyFilters,
-} from '../../../cypress/utils/table';
-import { filtersConf } from '../../../cypress/rulestablesconsts';
 import { EnvironmentContext } from '../../App';
-import FlagProvider from '@unleash/proxy-client-react';
 
-/**
- * Mounts the RulesTable component with a configurable environment context.
- * Stubs for chrome functions are automatically created and can be asserted on.
- *
- * @param {object} props - Properties for the component, including hasEdgeDevices.
- * @param {boolean} [props.hasEdgeDevices=false] - Whether the user has Edge devices.
- * @param {object} envContextOverrides - Optional overrides for the default EnvironmentContext values.
- * Use this to mock specific behaviors or permissions.
- */
 const flagProviderConfig = {
   url: 'http://localhost:8002/feature_flags',
   clientKey: 'abc',
@@ -56,1263 +47,35 @@ const flagProviderConfig = {
 };
 
 const mountComponent = (
-  { hasEdgeDevices = false } = {},
+  props = {},
   envContextOverrides = {},
+  enabledFlags = [],
 ) => {
+  const hasEdgeDevices = props.hasEdgeDevices || false;
+
+  featureFlagInterceptor(enabledFlags);
+  cy.intercept('POST', '**/feature_flags/client/metrics', { statusCode: 200 });
+
   let envContext = createTestEnvironmentContext();
   const finalEnvContext = {
     ...envContext,
     ...envContextOverrides,
   };
 
-  cy.intercept('GET', '/feature_flags*', {
-    statusCode: 200,
-    body: { toggles: [] },
-  }).as('getFeatureFlag');
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+      },
+    },
+  });
 
   cy.mount(
-    <FlagProvider config={flagProviderConfig}>
-      <EnvironmentContext.Provider value={finalEnvContext}>
-        <MemoryRouter>
-          <AccountStatContext.Provider value={{ hasEdgeDevices }}>
-            <IntlProvider
-              locale={navigator.language.slice(0, 2)}
-              messages={messages}
-            >
-              <Provider store={initStore()}>
-                <Routes>
-                  <Route
-                    key={'Recommendations'}
-                    path="*"
-                    element={<RulesTable />}
-                  />
-                </Routes>
-              </Provider>
-            </IntlProvider>
-          </AccountStatContext.Provider>
-        </MemoryRouter>
-      </EnvironmentContext.Provider>
-    </FlagProvider>,
-  );
-};
-
-/*
-const expandContent = (rowNumber) => {
-  cy.get('tbody[class="pf-v6-c-table__tbody pf-m-width-100"]')
-    .eq(rowNumber)
-    .find('button')
-    .children()
-    .eq(0)
-    .should('exist')
-    .click();
-};
-*/
-
-const expandAll = () => {
-  cy.get('button[aria-label="Expand all rows"]').click();
-};
-
-const filterApply = (filters) => cypressApplyFilters(filters, filtersConf);
-const filterCombos = [{ impacting: ['1 or more'] }];
-
-//the default count is 20, you can pass the other number if you need to
-const DEFAULT_ROW_COUNT = 20;
-const DEFAULT_FILTERS = {
-  impacting: ['1 or more'],
-  status: 'Enabled',
-};
-const TABLE_HEADERS = _.map(rulesTableColumns, (it) => it.title);
-const ROOT = 'table[data-ouia-component-id=rules-table]';
-const CRITICAL_TOOLTIP_CONTENT =
-  'The total risk of this remediation is critical, based on the combination of likelihood and impact to remediate.';
-const IMPORTANT_TOOLTIP_CONTENT =
-  'The total risk of this remediation is important, based on the combination of likelihood and impact to remediate.';
-
-describe('test data', () => {
-  it('the first recommendation has systems impacted', () => {
-    expect(fixtures.data[0].impacted_systems_count).be.gt(0);
-  });
-});
-
-describe('renders correctly', () => {
-  beforeEach(() => {
-    cy.intercept('*', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('call');
-    mountComponent(false);
-  });
-
-  it('The Rules table renders', () => {
-    cy.get(ROOT).should('have.length', 1);
-  });
-
-  it('renders toolbar', () => {
-    cy.get(TOOLBAR).should('have.length', 1);
-  });
-
-  it('renders table header', () => {
-    checkTableHeaders(TABLE_HEADERS);
-  });
-});
-
-describe('defaults', () => {
-  beforeEach(() => {
-    cy.intercept('*', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('call');
-    mountComponent(false);
-  });
-
-  it(`pagination is set to ${DEFAULT_ROW_COUNT}`, () => {
-    cy.get('.pf-v6-c-menu-toggle__text')
-      .find('b')
-      .eq(0)
-      .should('have.text', `1 - ${DEFAULT_ROW_COUNT}`);
-  });
-
-  it('sorting using Total risk', () => {
-    const column = 'Total risk';
-    cy.tableIsSortedBy(column);
-  });
-
-  it('links to the recommendations detail page', () => {
-    cy.get('tbody tr:first [data-label="Name"] a')
-      .should('have.attr', 'href')
-      .and('include', `/recommendations/${fixtures.data[0].rule_id}`);
-    cy.get('tbody tr:first [data-label="Systems"] a')
-      .should('have.attr', 'href')
-      .and('include', `/recommendations/${fixtures.data[0].rule_id}`);
-  });
-
-  it('applies total risk "Enabled" and systems impacted "1 or more" filters', () => {
-    hasChip('Status', 'Enabled');
-    hasChip('Systems impacted', '1 or more');
-    //initial call
-    cy.wait('@call');
-    cy.get('[data-ouia-component-id=loading-skeleton]').should('not.exist');
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should('exist');
-  });
-
-  it('name filter is a default filter', () => {
-    cy.get('button[aria-label="Conditional filter toggle"]')
-      .find('span[class=ins-c-conditional-filter__value-selector]')
-      .should('have.text', 'Name');
-    cy.get(CONDITIONAL_FILTER).should('exist');
-  });
-
-  it('reset filters button is displayed', () => {
-    cy.get('button').contains('Reset filters').should('exist');
-  });
-});
-
-describe('pagination', () => {
-  beforeEach(() => {
-    cy.intercept('*', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('call');
-    mountComponent(false);
-  });
-
-  it('shows correct total number of rules', () => {
-    checkPaginationTotal(fixtures.meta.count);
-  });
-
-  it('values are expected ones', () => {
-    checkPaginationValues(PAGINATION_VALUES);
-  });
-
-  it('can change page limit', () => {
-    cy.wrap(PAGINATION_VALUES).each((el) => {
-      changePagination(el).then(() => {
-        expect(window.location.search).to.contain(`limit=${el}`);
-      });
-    });
-  });
-});
-
-describe('filtering', () => {
-  beforeEach(() => {
-    cy.intercept('*', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('call');
-    mountComponent(false);
-  });
-
-  it('can clear filters', () => {
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group')
-      .find('.pf-v6-c-label')
-      .find('button')
-      .each(() => {
-        cy.get('.ins-c-chip-filters .pf-v6-c-label-group')
-          .find('.pf-v6-c-label')
-          .find('button')
-          .eq(0)
-          .click();
-      });
-    //apply some filters
-    filterApply(filterCombos[0]);
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should(
-      'have.length',
-      Object.keys(filterCombos[0]).length,
-    );
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should('exist');
-    //clear filters
-    cy.get('button').contains('Reset filters').click();
-    //check default filters
-    hasChip('Systems impacted', '1 or more');
-    hasChip('Status', 'Enabled');
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should(
-      'have.length',
-      Object.keys(DEFAULT_FILTERS).length,
-    );
-    cy.get('button').contains('Reset filters').should('exist');
-    //it is doubled because the expanded rows are also included
-    checkRowCounts(DEFAULT_ROW_COUNT * 2);
-  });
-
-  it('no filters show all recommendations', () => {
-    removeAllFilterChipsPf6();
-    checkRowCounts(DEFAULT_ROW_COUNT * 2);
-    checkPaginationTotal(fixtures.meta.count);
-  });
-
-  it('will reset filters but not pagination and sorting', () => {
-    filterApply({ name: 'Lo' });
-
-    cy.get('th[data-label="Name"]').find('button').click();
-    cy.get(TOOLBAR).find('button').contains('Reset filters').click();
-    cy.get('th[data-label="Name"]')
-      .should('have.attr', 'aria-sort')
-      .and('contain', 'ascending');
-  });
-});
-
-describe('making request based on filters', () => {
-  beforeEach(() => {
-    cy.intercept('*', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('call');
-    cy.intercept('**text=foobar**', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('text=foobar');
-    cy.intercept('**res_risk**', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('res_risk=1');
-    cy.intercept('**total_risk=1**', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('total_risk=1');
-    cy.intercept('**likelihood**', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('likelihood=1');
-    cy.intercept('**category**', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('category=2');
-    cy.intercept('**incident**', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('incident=true');
-    cy.intercept('**impact=1**', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('impact=1');
-    cy.intercept('**reboot=true**', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('reboot=true');
-    cy.intercept('**rule_status=all**', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('rule_status=all');
-    cy.intercept('**rule_status=disabled**', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('rule_status=disabled');
-    cy.intercept('**has_playbook=true**', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('has_playbook=true');
-    mountComponent(false);
-  });
-
-  Object.entries(filtersConf).forEach(([key, config]) => {
-    const { urlParam, values, urlValue, selectorText } = config;
-
-    it(`apply ${selectorText} filter`, () => {
-      removeAllFilterChipsPf6();
-      cy.get('button').contains('Reset filters').click();
-      if (selectorText === 'Systems impacted') {
-        cy.wait(['@call']);
-        cy.wait(['@call']);
-      } else {
-        // Status = Enabled is a default value, so testing the second value instead
-        const testValue = selectorText !== 'Status' ? values[0] : values[1];
-        filterApply({ [key]: testValue });
-        cy.wait(['@call']);
-        cy.wait([`@${urlParam}=${urlValue(testValue)}`])
-          .its('request.url')
-          .should('include', `${urlParam}=${urlValue(testValue)}`);
-      }
-    });
-  });
-});
-
-describe('sorting', () => {
-  beforeEach(() => {
-    cy.intercept('*', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('call');
-    mountComponent(false);
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-  });
-
-  it('sorts by Name in ascending order', () => {
-    cy.get('th').contains('Name').click();
-
-    cy.get('th')
-      .contains('Name')
-      .closest('th')
-      .should('have.attr', 'aria-sort', 'ascending');
-
-    cy.url().should('include', 'sort=description');
-  });
-
-  it('sorts by Name in descending order', () => {
-    cy.get('th').contains('Name').click();
-    cy.wait('@call');
-    cy.get('th').contains('Name').click();
-
-    cy.get('th')
-      .contains('Name')
-      .closest('th')
-      .should('have.attr', 'aria-sort', 'descending');
-
-    cy.url().should('include', 'sort=-description');
-  });
-
-  it('sorts by Total risk in ascending order', () => {
-    cy.get('th').contains('Total risk').click();
-
-    cy.get('th')
-      .contains('Total risk')
-      .closest('th')
-      .should('have.attr', 'aria-sort', 'ascending');
-
-    cy.url().should('include', 'sort=total_risk');
-  });
-
-  it('sorts by Total risk in descending order', () => {
-    cy.get('th').contains('Total risk').click();
-    cy.wait('@call');
-    cy.get('th').contains('Total risk').click();
-
-    cy.get('th')
-      .contains('Total risk')
-      .closest('th')
-      .should('have.attr', 'aria-sort', 'descending');
-
-    cy.url().should('include', 'sort=-total_risk');
-  });
-
-  it('sorts by Systems count in ascending order', () => {
-    cy.get('th').contains('Systems').click();
-
-    cy.get('th')
-      .contains('Systems')
-      .closest('th')
-      .should('have.attr', 'aria-sort', 'ascending');
-
-    cy.url().should('include', 'sort=impacted_count');
-  });
-
-  it('sorts by Systems count in descending order', () => {
-    cy.get('th').contains('Systems').click();
-    cy.wait('@call');
-    cy.get('th').contains('Systems').click();
-
-    cy.get('th')
-      .contains('Systems')
-      .closest('th')
-      .should('have.attr', 'aria-sort', 'descending');
-
-    cy.url().should('include', 'sort=-impacted_count');
-  });
-
-  it('sorts by Category in ascending order', () => {
-    cy.get('th').contains('Category').click();
-
-    cy.get('th')
-      .contains('Category')
-      .closest('th')
-      .should('have.attr', 'aria-sort', 'ascending');
-
-    cy.url().should('include', 'sort=category');
-  });
-
-  it('sorts by Modified in ascending order', () => {
-    cy.get('th').contains('Modified').click();
-
-    cy.get('th')
-      .contains('Modified')
-      .closest('th')
-      .should('have.attr', 'aria-sort', 'ascending');
-
-    cy.url().should('include', 'sort=publish_date');
-  });
-
-  it('sorts by Remediation type in ascending order', () => {
-    cy.get('th').contains('Remediation type').click();
-
-    cy.get('th')
-      .contains('Remediation type')
-      .closest('th')
-      .should('have.attr', 'aria-sort', 'ascending');
-
-    cy.url().should('include', 'sort=playbook_count');
-  });
-
-  it('resets to ascending when clicking a different column', () => {
-    cy.get('th').contains('Total risk').click();
-    cy.wait('@call');
-    cy.get('th').contains('Total risk').click();
-    cy.get('th')
-      .contains('Total risk')
-      .closest('th')
-      .should('have.attr', 'aria-sort', 'descending');
-
-    cy.get('th').contains('Name').click();
-
-    cy.get('th')
-      .contains('Name')
-      .closest('th')
-      .should('have.attr', 'aria-sort', 'ascending');
-
-    cy.get('th')
-      .contains('Total risk')
-      .closest('th')
-      .should('not.have.attr', 'aria-sort');
-  });
-});
-
-describe('pre-filled url search parameters', () => {
-  it('loads sort from URL and applies to table', () => {
-    const urlParams =
-      'impacting=true&rule_status=enabled&sort=-total_risk&limit=20&offset=0#SIDs=&tags=';
-
-    cy.intercept('*', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('call');
-
-    cy.intercept('GET', '/feature_flags*', {
-      statusCode: 200,
-      body: { toggles: [] },
-    }).as('getFeatureFlag');
-
-    cy.mount(
+    <QueryClientProvider client={queryClient}>
       <FlagProvider config={flagProviderConfig}>
-        <MemoryRouter
-          initialEntries={[`/recommendations?${urlParams}`]}
-          initialIndex={0}
-        >
-          <IntlProvider
-            locale={navigator.language.slice(0, 2)}
-            messages={messages}
-          >
-            <Provider store={initStore()}>
-              <RulesTable />
-            </Provider>
-          </IntlProvider>
-        </MemoryRouter>
-      </FlagProvider>,
-    );
-
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-    cy.get('th')
-      .contains('Total risk')
-      .closest('th')
-      .should('have.attr', 'aria-sort', 'descending');
-  });
-});
-
-describe('content', () => {
-  beforeEach(() => {
-    cy.intercept('*', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('call');
-    mountComponent(false);
-  });
-
-  it('has correct links', () => {
-    expandAll();
-
-    cy.get('tbody tr[class*="__expandable-row"]').then((rows) => {
-      Array.from(rows).forEach((row, index) => {
-        if (!(fixtures.data[index].node_id === '')) {
-          cy.log(fixtures.data[index].rule_id);
-          cy.wrap(row)
-            .find('a')
-            .contains('Knowledgebase article')
-            .should(
-              'have.attr',
-              'href',
-              'https://access.redhat.com/node/' + fixtures.data[index].node_id,
-            );
-        }
-
-        const viewStr =
-          fixtures.data[index].impacted_systems_count > 1
-            ? `View ${fixtures.data[index].impacted_systems_count} affected systems`
-            : `View the affected system`;
-        cy.wrap(row)
-          .find('a')
-          .contains(viewStr)
-          .should(
-            'have.attr',
-            'href',
-            '///recommendations/' + fixtures.data[index].rule_id,
-          );
-      });
-    });
-  });
-});
-
-describe('Conditional Filter', () => {
-  beforeEach(() => {
-    cy.intercept('*', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('call');
-    mountComponent(false);
-  });
-
-  it(`Name filter box correctly updates chips.`, () => {
-    // select Name filter
-    selectConditionalFilterOption('Name');
-
-    // enter a name
-    // The ConditionalFilter ouiaId is assigned to the wrong element (input)
-    cy.get('[aria-label="text input"]').click();
-    cy.get('[aria-label="text input"]').type('Lorem');
-    cy.get('[aria-label="text input"]').type('{enter}');
-
-    // check chips updated
-    hasChip('Name', 'Lorem');
-
-    // reset
-    cy.get('button').contains('Reset filters').click();
-
-    // check chips reset to defaults
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should('have.length', 2);
-  });
-
-  it(`Total risk filter box correctly updates chips.`, () => {
-    // select Category filter
-    selectConditionalFilterOption('Total risk');
-
-    // select two categories
-    // There are multiple elements with the ConditionalFilter ouia id
-    cy.get(CONDITIONAL_FILTER).contains('Filter by total risk').click();
-    cy.get(MENU_ITEM).contains('Critical').click();
-    cy.get(MENU_ITEM).contains('Moderate').click();
-    cy.get(CONDITIONAL_FILTER).contains('Filter by total risk').click();
-
-    // check chips updated
-    hasChip('Total risk', 'Critical');
-    hasChip('Total risk', 'Moderate');
-
-    // reset
-    cy.get('button').contains('Reset filters').click();
-
-    // check chips reset to defaults
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should('have.length', 2);
-  });
-
-  it(`Risk of change filter box correctly updates chips.`, () => {
-    // select Category filter
-    selectConditionalFilterOption('Risk of change');
-
-    // select two categories
-    // There are multiple elements with the ConditionalFilter ouia id
-    cy.get(CONDITIONAL_FILTER).contains('Filter by risk of change').click();
-    cy.get(MENU_ITEM).contains('High').click();
-    cy.get(MENU_ITEM).contains('Low').click();
-    cy.get(CONDITIONAL_FILTER).contains('Filter by risk of change').click();
-
-    // check chips updated
-    hasChip('Risk of change', 'High');
-    hasChip('Risk of change', 'Low');
-
-    // reset
-    cy.get('button').contains('Reset filters').click();
-
-    // check chips reset to defaults
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should('have.length', 2);
-  });
-
-  it(`Impact filter box correctly updates chips.`, () => {
-    // select Category filter
-    selectConditionalFilterOption('Impact');
-
-    // select two categories
-    // There are multiple elements with the ConditionalFilter ouia id
-    cy.get(CONDITIONAL_FILTER).contains('Filter by impact').click();
-    cy.get(MENU_ITEM).contains('Critical').click();
-    cy.get(MENU_ITEM).contains('Medium').click();
-    cy.get(CONDITIONAL_FILTER).contains('Filter by impact').click();
-
-    // check chips updated
-    hasChip('Impact', 'Critical');
-    hasChip('Impact', 'Medium');
-
-    // reset
-    cy.get('button').contains('Reset filters').click();
-
-    // check chips reset to defaults
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should('have.length', 2);
-  });
-
-  it(`Likelihood filter box correctly updates chips.`, () => {
-    // select Category filter
-    selectConditionalFilterOption('Likelihood');
-
-    // select two categories
-    // There are multiple elements with the ConditionalFilter ouia id
-    cy.get(CONDITIONAL_FILTER).contains('Filter by likelihood').click();
-    cy.get(MENU_ITEM).contains('Critical').click();
-    cy.get(MENU_ITEM).contains('Medium').click();
-    cy.get(CONDITIONAL_FILTER).contains('Filter by likelihood').click();
-
-    // check chips updated
-    hasChip('Likelihood', 'Critical');
-    hasChip('Likelihood', 'Medium');
-
-    // reset
-    cy.get('button').contains('Reset filters').click();
-
-    // check chips reset to defaults
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should('have.length', 2);
-  });
-
-  it(`Category filter box correctly updates chips.`, () => {
-    // select Category filter
-    selectConditionalFilterOption('Category');
-
-    // select two categories
-    // There are multiple elements with the ConditionalFilter ouia id
-    cy.get(CONDITIONAL_FILTER).contains('Filter by category').click();
-    cy.get(MENU_ITEM).contains('Availability').click();
-    cy.get(MENU_ITEM).contains('Stability').click();
-    cy.get(CONDITIONAL_FILTER).contains('Filter by category').click();
-
-    // check chips updated
-    hasChip('Category', 'Availability');
-    hasChip('Category', 'Stability');
-
-    // reset
-    cy.get('button').contains('Reset filters').click();
-
-    // check chips reset to defaults
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should('have.length', 2);
-  });
-
-  it(`Incidents filter box correctly updates chips.`, () => {
-    // select Incidents filter
-    selectConditionalFilterOption('Incidents');
-
-    // select an option
-    // There are multiple elements with the ConditionalFilter ouia id
-    cy.get(CONDITIONAL_FILTER).contains('Filter by incidents').click();
-    cy.get(MENU_ITEM).contains('Non-incident').click();
-    cy.get(CONDITIONAL_FILTER).contains('Filter by incidents').click();
-
-    // check chips updated
-    hasChip('Incidents', 'Non-incident');
-
-    // reset
-    cy.get('button').contains('Reset filters').click();
-
-    // check chips reset to defaults
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should('have.length', 2);
-  });
-
-  it(`Remediation filter box correctly updates chips.`, () => {
-    // select Incidents filter
-    selectConditionalFilterOption('Remediation');
-
-    // select an option
-    // There are multiple elements with the ConditionalFilter ouia id
-    cy.get(CONDITIONAL_FILTER).contains('Filter by remediation').click();
-    cy.get(MENU_ITEM).contains('Ansible playbook').click();
-    cy.get(CONDITIONAL_FILTER).contains('Filter by remediation').click();
-
-    // check chips updated
-    hasChip('Remediation', 'Ansible playbook');
-
-    // reset
-    cy.get('button').contains('Reset filters').click();
-
-    // check chips reset to defaults
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should('have.length', 2);
-  });
-
-  it(`Reboot required filter box correctly updates chips.`, () => {
-    // select Reboot filter filter
-    selectConditionalFilterOption('Reboot required');
-
-    // select an option
-    // There are multiple elements with the ConditionalFilter ouia id
-    cy.get(CONDITIONAL_FILTER).contains('Filter by reboot required').click();
-    cy.get(MENU_ITEM).contains('Required').click();
-    cy.get(CONDITIONAL_FILTER).contains('Filter by reboot required').click();
-
-    // check chips updated
-    hasChip('Reboot required', 'Required');
-
-    // reset
-    cy.get('button').contains('Reset filters').click();
-
-    // check chips reset to defaults
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should('have.length', 2);
-  });
-
-  it(`Status filter box correctly updates chips.`, () => {
-    // select Reboot filter filter
-    selectConditionalFilterOption('Status');
-
-    // select an option
-    // There are multiple elements with the ConditionalFilter ouia id
-    cy.get(CONDITIONAL_FILTER).contains('Filter by status').click();
-    cy.get(MENU_ITEM).contains('Disabled').click();
-    cy.get(CONDITIONAL_FILTER).contains('Filter by status').click();
-
-    // check chips updated
-    hasChip('Status', 'Disabled');
-
-    // reset
-    cy.get('button').contains('Reset filters').click();
-
-    // check chips reset to defaults
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should('have.length', 2);
-    hasChip('Status', 'Enabled');
-  });
-
-  it(`Systems impacted filter box correctly updates chips.`, () => {
-    // select Reboot filter filter
-    selectConditionalFilterOption('Systems impacted');
-
-    // select None
-    // There are multiple elements with the ConditionalFilter ouia id
-    cy.get(CONDITIONAL_FILTER).contains('Filter by systems impacted').click();
-    cy.get(MENU_ITEM).contains('None').click();
-    cy.get(CONDITIONAL_FILTER).contains('Filter by systems impacted').click();
-
-    // check chips updated
-    hasChip('Systems impacted', 'None');
-
-    // reset
-    cy.get('button').contains('Reset filters').click();
-
-    // check chips reset to defaults
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should('have.length', 2);
-
-    // unselect 1 or more
-    cy.get(CONDITIONAL_FILTER).contains('Filter by systems impacted').click();
-    cy.get(MENU_ITEM).contains('1 or more').click();
-    cy.get(CONDITIONAL_FILTER).contains('Filter by systems impacted').click();
-
-    // check chips updated
-    cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should('have.length', 1);
-
-    // reset
-    cy.get('button').contains('Reset filters').click();
-
-    // check chips are reset
-    hasChip('Systems impacted', '1 or more');
-  });
-
-  describe('URL string params safety', () => {
-    const mountComponentWithUrl = (urlParams) => {
-      let envContext = createTestEnvironmentContext();
-
-      // Set URL parameters in browser history so paramParser() can read them
-      cy.window().then((win) => {
-        win.history.pushState({}, '', `/recommendations?${urlParams}`);
-      });
-
-      cy.intercept('GET', '/feature_flags*', {
-        statusCode: 200,
-        body: { toggles: [] },
-      }).as('getFeatureFlag');
-
-      cy.mount(
-        <FlagProvider config={flagProviderConfig}>
-          <EnvironmentContext.Provider value={envContext}>
-            <MemoryRouter
-              initialEntries={[`/recommendations?${urlParams}`]}
-              initialIndex={0}
-            >
-              <AccountStatContext.Provider
-                value={{ hasEdgeDevices: false, edgeQuerySuccess: true }}
-              >
-                <IntlProvider
-                  locale={navigator.language.slice(0, 2)}
-                  messages={messages}
-                >
-                  <Provider store={initStore()}>
-                    <Routes>
-                      <Route
-                        key={'Recommendations'}
-                        path="*"
-                        element={<RulesTable isTabActive={true} />}
-                      />
-                    </Routes>
-                  </Provider>
-                </IntlProvider>
-              </AccountStatContext.Provider>
-            </MemoryRouter>
-          </EnvironmentContext.Provider>
-        </FlagProvider>,
-      );
-    };
-
-    it('loads with incident=true string param, verifies checkbox is selected when opening dropdown', () => {
-      const urlParams = 'impacting=true&rule_status=enabled&incident=true';
-
-      cy.intercept('GET', '**/rule/?*', {
-        statusCode: 201,
-        body: { ...fixtures },
-      }).as('call');
-
-      mountComponentWithUrl(urlParams);
-
-      // Wait for table to load
-      cy.get('table[data-ouia-component-id=rules-table]', {
-        timeout: 10000,
-      }).should('exist');
-      cy.get('[aria-label="Loading"]').should('not.exist');
-
-      // Open the Incidents filter dropdown
-      selectConditionalFilterOption('Incidents');
-      cy.get(CONDITIONAL_FILTER).contains('Filter by incidents').click();
-
-      // THE KEY TEST: Verify "Incident" checkbox is checked when URL has incident=true string param
-      // This is the bug we fixed: string URL params should be converted to arrays and preserve the value
-      // Before the fix, incident=true (string) would cause "value.includes is not a function" error
-      // or the checkbox wouldn't be selected because the value was lost
-      cy.get(MENU_ITEM)
-        .contains('Incident')
-        .parent()
-        .find('input[type="checkbox"]')
-        .should('be.checked');
-    });
-
-    it('loads with has_playbook=true string param, verifies checkbox is selected, unchecks it and sees table update', () => {
-      const urlParams = 'impacting=true&rule_status=enabled&has_playbook=true';
-
-      const filteredData = {
-        ...fixtures,
-        meta: { count: 8 },
-        data: fixtures.data.slice(0, 8),
-      };
-
-      const unfilteredData = {
-        ...fixtures,
-        meta: { count: 50 },
-        data: fixtures.data.slice(0, 20),
-      };
-
-      // Mock API: return filtered data when has_playbook=true, unfiltered otherwise
-      cy.intercept('GET', '**/rule/?*', (req) => {
-        if (req.url.includes('has_playbook=true')) {
-          req.reply({ statusCode: 201, body: filteredData });
-        } else {
-          req.reply({ statusCode: 201, body: unfilteredData });
-        }
-      }).as('call');
-
-      mountComponentWithUrl(urlParams);
-
-      cy.get('table[data-ouia-component-id=rules-table]', {
-        timeout: 10000,
-      }).should('exist');
-      cy.get('[aria-label="Loading"]').should('not.exist');
-
-      cy.get('.pf-v6-c-label-group').should('contain', 'Ansible');
-      cy.get('tbody tr').should('have.length', 16);
-
-      selectConditionalFilterOption('Remediation');
-      cy.get(CONDITIONAL_FILTER).contains('Filter by remediation').click();
-
-      // Verify checkbox is selected when loading with string URL param
-      cy.get(MENU_ITEM)
-        .contains('Ansible')
-        .parent()
-        .find('input[type="checkbox"]')
-        .should('be.checked');
-
-      cy.get(MENU_ITEM).contains('Ansible').click();
-      cy.get(CONDITIONAL_FILTER).contains('Filter by remediation').click();
-
-      cy.wait('@call');
-      cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-      cy.get('.pf-v6-c-label-group').should('not.contain', 'Ansible');
-      cy.get('tbody tr').should('have.length', 40);
-    });
-
-    it('loads with category=2 string param and verifies checkbox is selected', () => {
-      const urlParams = 'impacting=true&rule_status=enabled&category=2';
-
-      cy.intercept('GET', '**/rule/?*', {
-        statusCode: 201,
-        body: { ...fixtures },
-      }).as('call');
-
-      mountComponentWithUrl(urlParams);
-
-      cy.get('table[data-ouia-component-id=rules-table]', {
-        timeout: 10000,
-      }).should('exist');
-      cy.get('[aria-label="Loading"]').should('not.exist');
-
-      selectConditionalFilterOption('Category');
-      cy.get(CONDITIONAL_FILTER).contains('Filter by category').click();
-
-      // Verify checkbox is selected when loading with string URL param category=2
-      cy.get(MENU_ITEM)
-        .contains('Security')
-        .parent()
-        .find('input[type="checkbox"]')
-        .should('be.checked');
-    });
-
-    it('loads with total_risk=4 string param, verifies checkbox is selected, unchecks it and sees table update', () => {
-      const urlParams = 'impacting=true&rule_status=enabled&total_risk=4';
-
-      const filteredData = {
-        ...fixtures,
-        meta: { count: 12 },
-        data: fixtures.data.slice(0, 12).map((rule) => ({
-          ...rule,
-          total_risk: 4,
-        })),
-      };
-
-      const unfilteredData = {
-        ...fixtures,
-        meta: { count: 50 },
-        data: fixtures.data.slice(0, 20),
-      };
-
-      // Mock API: return filtered data when total_risk=4, unfiltered otherwise
-      cy.intercept('GET', '**/rule/?*', (req) => {
-        if (req.url.includes('total_risk=4')) {
-          req.reply({ statusCode: 201, body: filteredData });
-        } else {
-          req.reply({ statusCode: 201, body: unfilteredData });
-        }
-      }).as('call');
-
-      mountComponentWithUrl(urlParams);
-
-      cy.get('table[data-ouia-component-id=rules-table]', {
-        timeout: 10000,
-      }).should('exist');
-      cy.get('[aria-label="Loading"]').should('not.exist');
-
-      cy.get('.pf-v6-c-label-group').should('contain', 'Critical');
-      cy.get('tbody tr').should('have.length', 24);
-
-      selectConditionalFilterOption('Total risk');
-      cy.get(CONDITIONAL_FILTER).contains('Filter by total risk').click();
-
-      // Verify checkbox is selected when loading with string URL param
-      cy.get(MENU_ITEM)
-        .contains('Critical')
-        .parent()
-        .find('input[type="checkbox"]')
-        .should('be.checked');
-
-      cy.get(MENU_ITEM).contains('Critical').click();
-      cy.get(CONDITIONAL_FILTER).contains('Filter by total risk').click();
-
-      cy.wait('@call');
-      cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-      cy.get('.pf-v6-c-label-group').should('not.contain', 'Critical');
-      cy.get('tbody tr').should('have.length', 40);
-    });
-
-    it('loads with res_risk=1 string param and opens Risk of change filter dropdown', () => {
-      const urlParams = 'impacting=true&rule_status=enabled&res_risk=1';
-      mountComponentWithUrl(urlParams);
-
-      cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-      cy.get('table[data-ouia-component-id=rules-table]').should('exist');
-
-      selectConditionalFilterOption('Risk of change');
-      cy.get(CONDITIONAL_FILTER).should('exist');
-    });
-
-    it('loads with impact=3 string param and opens Impact filter dropdown', () => {
-      const urlParams = 'impacting=true&rule_status=enabled&impact=3';
-      mountComponentWithUrl(urlParams);
-
-      cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-      cy.get('table[data-ouia-component-id=rules-table]').should('exist');
-
-      selectConditionalFilterOption('Impact');
-      cy.get(CONDITIONAL_FILTER).should('exist');
-    });
-
-    it('loads with likelihood=2 string param and opens Likelihood filter dropdown', () => {
-      const urlParams = 'impacting=true&rule_status=enabled&likelihood=2';
-      mountComponentWithUrl(urlParams);
-
-      cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-      cy.get('table[data-ouia-component-id=rules-table]').should('exist');
-
-      selectConditionalFilterOption('Likelihood');
-      cy.get(CONDITIONAL_FILTER).should('exist');
-    });
-
-    it('loads with reboot=true string param and opens Reboot required filter dropdown', () => {
-      const urlParams = 'impacting=true&rule_status=enabled&reboot=true';
-      mountComponentWithUrl(urlParams);
-
-      cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-      cy.get('table[data-ouia-component-id=rules-table]').should('exist');
-
-      selectConditionalFilterOption('Reboot required');
-      cy.get(CONDITIONAL_FILTER).should('exist');
-    });
-
-    it('loads with multiple string params from URL and displays table rows', () => {
-      const urlParams =
-        'impacting=true&rule_status=enabled&incident=true&has_playbook=true&category=security&total_risk=4';
-      mountComponentWithUrl(urlParams);
-
-      cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-      cy.get('table[data-ouia-component-id=rules-table]').should('exist');
-
-      cy.get('tbody tr').should('have.length.greaterThan', 0);
-    });
-
-    it('loads with incident string param then applies additional Total risk filter', () => {
-      const urlParams = 'impacting=true&rule_status=enabled&incident=true';
-      mountComponentWithUrl(urlParams);
-
-      cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-      selectConditionalFilterOption('Total risk');
-      cy.get(CONDITIONAL_FILTER).contains('Filter by total risk').click();
-      cy.get(MENU_ITEM).contains('Critical').click();
-      cy.get(CONDITIONAL_FILTER).contains('Filter by total risk').click();
-
-      hasChip('Total risk', 'Critical');
-      cy.location('search').should('include', 'total_risk=4');
-    });
-
-    it('loads with mixed string and array params from URL', () => {
-      const urlParams =
-        'impacting=true&rule_status=enabled&incident=true&total_risk=4&total_risk=3';
-      mountComponentWithUrl(urlParams);
-
-      cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-      cy.get('table[data-ouia-component-id=rules-table]').should('exist');
-    });
-  });
-});
-
-describe('Tooltips', () => {
-  beforeEach(() => {
-    cy.intercept('*', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('call');
-    mountComponent(false);
-  });
-
-  it(`Incident tooltip displays the correct content.`, () => {
-    cy.get('.adv-c-label-incident').first().trigger('mouseenter');
-    cy.contains(
-      'Indicates configurations that are currently affecting your systems',
-    ).should('be.visible');
-  });
-
-  it(`Critical tooltip displays the correct content.`, () => {
-    cy.get('td[data-label="Total risk"] .pf-m-red')
-      .first()
-      .trigger('mouseenter');
-    cy.contains(CRITICAL_TOOLTIP_CONTENT).should('be.visible');
-  });
-
-  it(`Important tooltip displays the correct content.`, () => {
-    cy.get('td[data-label="Total risk"] .pf-m-orange')
-      .first()
-      .trigger('mouseenter');
-    cy.contains(IMPORTANT_TOOLTIP_CONTENT).should('be.visible');
-  });
-});
-
-describe('Export', () => {
-  beforeEach(() => {
-    cy.intercept('*', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('call');
-  });
-  it(`download button not rendered if export not enabled`, () => {
-    mountComponent(
-      {},
-      {
-        isExportEnabled: false,
-      },
-    );
-    cy.get('button[aria-label="Export"]').should('not.exist');
-  });
-
-  it(`download button tooltip displays the correct content if enabled`, () => {
-    mountComponent(
-      {},
-      {
-        isExportEnabled: true,
-      },
-    );
-    cy.get('button[aria-label="Export"]').first().trigger('mouseenter');
-    cy.contains('Export data').should('be.visible');
-  });
-
-  it(`works and downloads report is enabled`, () => {
-    mountComponent();
-    itExportsDataToFile(fixtures.data, 'Insights-Advisor_hits--');
-    // Ensure requestPdf is NOT called, as itExportsDataToFile likely simulates a direct download
-    cy.get('@requestPdfStub').should('not.have.been.called');
-  });
-});
-
-describe('Disable kebab recommendation', () => {
-  beforeEach(() => {
-    cy.intercept('*', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('call');
-  });
-  it(`is not rendered if isDisableRecEnabled is false`, () => {
-    mountComponent(
-      {},
-      {
-        isDisableRecEnabled: false,
-      },
-    );
-    cy.get('button[aria-label="Kebab toggle"]').should('not.exist');
-  });
-
-  it(`is rendered and enabled when isDisableRecEnabled is true`, () => {
-    mountComponent(
-      {},
-      {
-        isDisableRecEnabled: true,
-      },
-    );
-    cy.clickOnRowKebab(
-      'Reboot fails when there is no "kernelopts" option in the grubenv',
-    );
-    cy.contains('Disable recommendation').should('be.visible');
-    cy.get('button[aria-label="Kebab toggle"]').should('exist');
-  });
-});
-
-describe('URL parameter synchronization', () => {
-  const mountComponentWithUrl = (urlParams) => {
-    let envContext = createTestEnvironmentContext();
-
-    cy.intercept('*', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('call');
-
-    cy.intercept('GET', '/feature_flags*', {
-      statusCode: 200,
-      body: { toggles: [] },
-    }).as('getFeatureFlag');
-
-    // Set URL parameters in browser history so paramParser() can read them
-    cy.window().then((win) => {
-      win.history.pushState({}, '', `/recommendations?${urlParams}`);
-    });
-
-    cy.mount(
-      <FlagProvider config={flagProviderConfig}>
-        <EnvironmentContext.Provider value={envContext}>
-          <MemoryRouter
-            initialEntries={[`/recommendations?${urlParams}`]}
-            initialIndex={0}
-          >
-            <AccountStatContext.Provider
-              value={{ hasEdgeDevices: false, edgeQuerySuccess: true }}
-            >
+        <EnvironmentContext.Provider value={finalEnvContext}>
+          <MemoryRouter>
+            <AccountStatContext.Provider value={{ hasEdgeDevices }}>
               <IntlProvider
                 locale={navigator.language.slice(0, 2)}
                 messages={messages}
@@ -1322,7 +85,12 @@ describe('URL parameter synchronization', () => {
                     <Route
                       key={'Recommendations'}
                       path="*"
-                      element={<RulesTable isTabActive={true} />}
+                      element={
+                        <RulesTable
+                          isTabActive={true}
+                          queryClient={queryClient}
+                        />
+                      }
                     />
                   </Routes>
                 </Provider>
@@ -1330,303 +98,453 @@ describe('URL parameter synchronization', () => {
             </AccountStatContext.Provider>
           </MemoryRouter>
         </EnvironmentContext.Provider>
-      </FlagProvider>,
-    );
-  };
+      </FlagProvider>
+    </QueryClientProvider>,
+  );
+};
 
-  it('loads total_risk filter from URL parameters', () => {
-    const urlParams = 'total_risk=4&rule_status=enabled&impacting=true';
-    mountComponentWithUrl(urlParams);
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
+const DEFAULT_ROW_COUNT = 20;
+const DEFAULT_FILTERS = {
+  impacting: ['1 or more'],
+  status: 'Enabled',
+};
+const TABLE_HEADERS = _.map(rulesTableColumnsNew, (it) => it.title);
+const ROOT = RULES_TABLE_ROOT;
+const CRITICAL_TOOLTIP_CONTENT =
+  'The total risk of this remediation is critical, based on the combination of likelihood and impact to remediate.';
+const IMPORTANT_TOOLTIP_CONTENT =
+  'The total risk of this remediation is important, based on the combination of likelihood and impact to remediate.';
 
-    cy.get('.pf-v6-c-label-group').contains('Critical').should('exist');
-  });
-
-  it('loads pagination from URL parameters', () => {
-    const urlParams = 'limit=20&offset=0&impacting=true&rule_status=enabled';
-    mountComponentWithUrl(urlParams);
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-    cy.get('.pf-v6-c-menu-toggle__text')
-      .find('b')
-      .eq(0)
-      .should('have.text', '1 - 20');
-  });
-
-  it('loads search text from URL parameters', () => {
-    const urlParams = 'text=kernel&rule_status=enabled&impacting=true';
-    mountComponentWithUrl(urlParams);
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-    hasChip('Name', 'kernel');
-  });
-
-  it('loads multiple filters from URL parameters', () => {
-    const urlParams =
-      'total_risk=4,3&category=1&rule_status=enabled&impacting=true';
-    mountComponentWithUrl(urlParams);
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-    hasChip('Total risk', 'Critical');
-    hasChip('Total risk', 'Important');
-    hasChip('Category', 'Availability');
-  });
-
-  it('updates URL when filters are applied', () => {
-    mountComponentWithUrl('rule_status=enabled&impacting=true');
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-    selectConditionalFilterOption('Total risk');
-    cy.get(CONDITIONAL_FILTER).contains('Filter by total risk').click();
-    cy.get(MENU_ITEM).contains('Critical').click();
-    cy.get(CONDITIONAL_FILTER).contains('Filter by total risk').click();
-
-    cy.location('search').should('include', 'total_risk=4');
-  });
-
-  it('updates URL when pagination changes', () => {
-    mountComponentWithUrl('rule_status=enabled&impacting=true');
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-    cy.get('[class*="pf-v6-c-pagination"]')
-      .find('button[class*="toggle"]')
-      .first()
-      .click();
-    cy.get('ul[role="menu"], .pf-v6-c-menu').contains('50').click();
-
-    cy.location('search').should('include', 'limit=50');
-    cy.location('search').should('include', 'offset=0');
-  });
-
-  it('updates URL when navigating to next page', () => {
-    mountComponentWithUrl(
-      'limit=20&offset=0&rule_status=enabled&impacting=true',
-    );
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-    cy.get('button[data-action="next"]').first().click();
-
-    cy.location('search').should('include', 'offset=20');
-    cy.location('search').should('include', 'limit=20');
-  });
-
-  it('loads combined filters and pagination from URL', () => {
-    const urlParams =
-      'total_risk=4&text=kernel&limit=10&offset=0&rule_status=enabled&impacting=true';
-    mountComponentWithUrl(urlParams);
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-    hasChip('Total risk', 'Critical');
-    hasChip('Name', 'kernel');
-
-    cy.contains('1 - 10 of').should('exist');
-  });
-
-  it('loads category filter from URL', () => {
-    const urlParams = 'category=1&rule_status=enabled&impacting=true';
-    mountComponentWithUrl(urlParams);
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-    hasChip('Category', 'Availability');
-  });
-
-  it('loads impact filter from URL', () => {
-    const urlParams = 'impact=4&rule_status=enabled&impacting=true';
-    mountComponentWithUrl(urlParams);
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-    hasChip('Impact', 'Critical');
-  });
-
-  it('loads likelihood filter from URL', () => {
-    const urlParams = 'likelihood=4&rule_status=enabled&impacting=true';
-    mountComponentWithUrl(urlParams);
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-    hasChip('Likelihood', 'Critical');
-  });
-
-  it('loads risk of change filter from URL', () => {
-    const urlParams = 'res_risk=4&rule_status=enabled&impacting=true';
-    mountComponentWithUrl(urlParams);
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-    hasChip('Risk of change', 'High');
-  });
-
-  it('loads remediation type filter from URL', () => {
-    const urlParams = 'has_playbook=true&rule_status=enabled&impacting=true';
-    mountComponentWithUrl(urlParams);
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-    hasChip('Remediation', 'Ansible playbook');
-  });
-
-  it('loads incidents filter from URL', () => {
-    const urlParams = 'incident=true&rule_status=enabled&impacting=true';
-    mountComponentWithUrl(urlParams);
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-    hasChip('Incidents', 'Incident');
-  });
-
-  it('loads reboot required filter from URL', () => {
-    const urlParams = 'reboot=true&rule_status=enabled&impacting=true';
-    mountComponentWithUrl(urlParams);
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-    hasChip('Reboot required', 'Required');
-  });
-
-  it('maintains sort and filters together', () => {
-    mountComponentWithUrl('rule_status=enabled&impacting=true');
-    cy.get('[aria-label="Loading"]', { timeout: 5000 }).should('not.exist');
-
-    cy.get('th').contains('Systems').click();
-
-    selectConditionalFilterOption('Total risk');
-    cy.get(CONDITIONAL_FILTER).contains('Filter by total risk').click();
-    cy.get(MENU_ITEM).contains('Critical').click();
-    cy.get(CONDITIONAL_FILTER).contains('Filter by total risk').click();
-
-    hasChip('Total risk', 'Critical');
-
-    cy.get('th')
-      .contains('Systems')
-      .closest('th')
-      .should('have.attr', 'aria-sort', 'ascending');
-
-    cy.location('search').should('include', 'total_risk=4');
-    cy.location('search').should('include', 'sort=impacted_count');
-  });
-});
-
-describe('Permission-based UI Controls', () => {
-  beforeEach(() => {
-    cy.intercept('*', {
-      statusCode: 201,
-      body: {
-        ...fixtures,
-      },
-    }).as('call');
-  });
-
-  describe('Export permissions', () => {
-    it('renders export button when export permission granted', () => {
-      mountComponent(
-        {},
-        {
-          isExportEnabled: true,
-        },
-      );
-      cy.get('button[aria-label="Export"]').should('exist');
+describe('RulesTable (TableTools Implementation)', () => {
+  describe('defaults and rendering', () => {
+    beforeEach(() => {
+      rulesTableApiInterceptor(fixtures);
+      mountComponent();
+      waitForTableTools();
     });
 
-    it('hides export button when export permission denied', () => {
-      mountComponent(
-        {},
-        {
-          isExportEnabled: false,
-        },
-      );
-      cy.get('button[aria-label="Export"]').should('not.exist');
+    it('renders toolbar and table with 6 data columns', () => {
+      cy.get(TOOLBAR).should('have.length', 1);
+      cy.get(ROOT).should('have.length', 1);
+      checkTableHeaders(TABLE_HEADERS);
     });
 
-    it('export button is functional when permission granted', () => {
-      mountComponent(
-        {},
-        {
-          isExportEnabled: true,
-        },
-      );
-      cy.get('button[aria-label="Export"]')
-        .should('exist')
-        .and('not.be.disabled');
+    it(`pagination defaults to ${DEFAULT_ROW_COUNT} rows`, () => {
+      cy.get('.pf-v6-c-menu-toggle__text')
+        .find('b')
+        .eq(0)
+        .should('have.text', `1 - ${DEFAULT_ROW_COUNT}`);
+      checkRowCounts(DEFAULT_ROW_COUNT);
+    });
+
+    it('defaults to sorting by Total risk descending', () => {
+      cy.tableIsSortedBy('Total risk', 'descending');
+    });
+
+    it('applies default filters (Status: Enabled, Systems impacted: 1 or more) and includes them in API request', () => {
+      cy.get('@getRules.all').should((interceptions) => {
+        const request = interceptions.find((i) =>
+          i.request.url.includes('impacting=true'),
+        )?.request;
+        expect(request, 'Found debounced request with default filters').to
+          .exist;
+        const url = new URL(request.url);
+        expect(
+          url.searchParams.get('impacting'),
+          'Systems impacted default filter',
+        ).to.equal('true');
+        expect(
+          url.searchParams.get('rule_status'),
+          'Status default filter',
+        ).to.equal('enabled');
+      });
+      hasChip('Status', 'Enabled');
+      hasChip('Systems impacted', '1 or more');
+      cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should('exist');
+    });
+
+    it('displays Name as the default conditional filter', () => {
+      cy.get('button[aria-label="Conditional filter toggle"]')
+        .find('span[class=ins-c-conditional-filter__value-selector]')
+        .should('have.text', 'Name');
+      cy.get(CONDITIONAL_FILTER).should('exist');
+    });
+
+    it('displays Reset filters button when filters deviate from default', () => {
+      selectConditionalFilterOption('Name');
+      cy.get('[aria-label="text input"]').click();
+      cy.get('[aria-label="text input"]').type('test{enter}');
+      hasChip('Name', 'test');
+      cy.get('button').contains('Reset filters').should('exist');
+      cy.get('button').contains('Reset filters').click();
+      waitForTableTools();
+      cy.get('button').contains('Reset filters').should('not.exist');
     });
   });
 
-  describe('Disable recommendation permissions', () => {
-    it('renders kebab menu when disable permission granted', () => {
-      mountComponent(
-        {},
-        {
-          isDisableRecEnabled: true,
-        },
-      );
-      cy.get('button[aria-label="Kebab toggle"]').should('exist');
+  describe('links and row navigation', () => {
+    beforeEach(() => {
+      rulesTableApiInterceptor(fixtures);
+      mountComponent();
+      waitForTableTools();
     });
 
-    it('hides kebab menu when disable permission denied', () => {
-      mountComponent(
-        {},
-        {
-          isDisableRecEnabled: false,
-        },
-      );
-      cy.get('button[aria-label="Kebab toggle"]').should('not.exist');
+    it('links recommendation name and systems count to detail page', () => {
+      cy.get('tbody tr:first [data-label="Name"] a')
+        .should('have.attr', 'href')
+        .and('include', `/recommendations/${fixtures.data[0].rule_id}`);
+      cy.get('tbody tr:first [data-label="Systems"] a')
+        .should('have.attr', 'href')
+        .and('include', `/recommendations/${fixtures.data[0].rule_id}`);
+    });
+  });
+
+  describe('expand and collapse', () => {
+    beforeEach(() => {
+      rulesTableApiInterceptor(fixtures);
+      mountComponent();
+      waitForTableTools();
     });
 
-    it('disable recommendation option is available when permission granted', () => {
-      mountComponent(
-        {},
-        {
-          isDisableRecEnabled: true,
-        },
+    it('shows expand all button in table header', () => {
+      cy.get('thead th button[aria-label="Expand all rows"]').should('exist');
+    });
+
+    it('expands and collapses a single row showing RuleDetails content', () => {
+      cy.get('tbody [data-ouia-component-type="PF6/TableRow"]')
+        .eq(0)
+        .find('button[aria-label*="Details"]')
+        .click();
+      checkRowCounts(DEFAULT_ROW_COUNT + 1);
+
+      // Verify expanded details content
+      cy.get('tbody tr[class*="__expandable-row"]')
+        .first()
+        .within(() => {
+          cy.contains('Knowledgebase article').should('exist');
+        });
+
+      // Collapse row back
+      cy.get('tbody [data-ouia-component-type="PF6/TableRow"]')
+        .eq(0)
+        .find('button[aria-label*="Details"]')
+        .click();
+      checkRowCounts(DEFAULT_ROW_COUNT);
+    });
+  });
+
+  describe('filtering and API queries', () => {
+    beforeEach(() => {
+      rulesTableApiInterceptor(fixtures);
+      mountComponent();
+      waitForTableTools();
+    });
+
+    it('clearing chips and clicking Reset filters restores default filters', () => {
+      removeAllFilterChipsPf6();
+      checkRowCounts(DEFAULT_ROW_COUNT);
+      checkPaginationTotal(fixtures.meta.count);
+
+      cy.get('button').contains('Reset filters').click();
+      waitForTableTools();
+      hasChip('Systems impacted', '1 or more');
+      hasChip('Status', 'Enabled');
+      cy.get('.ins-c-chip-filters .pf-v6-c-label-group').should(
+        'have.length',
+        Object.keys(DEFAULT_FILTERS).length,
       );
+    });
+
+    it('applies Name text filter and issues API request with text parameter', () => {
+      cy.intercept('GET', '**/api/insights/v1/rule/*text=foobar*').as(
+        'textFilteredRequest',
+      );
+      selectConditionalFilterOption('Name');
+      cy.get('[aria-label="text input"]').click();
+      cy.get('[aria-label="text input"]').type('foobar{enter}');
+
+      cy.wait('@textFilteredRequest')
+        .its('request.url')
+        .should('include', 'text=foobar');
+      hasChip('Name', 'foobar');
+    });
+
+    it('applies Total risk filter and issues API request with total_risk parameter', () => {
+      cy.intercept('GET', '**/api/insights/v1/rule/*total_risk=*').as(
+        'riskFilteredRequest',
+      );
+      selectConditionalFilterOption('Total risk');
+      cy.get(CONDITIONAL_FILTER).contains('Filter by total risk').click();
+      cy.get(MENU_ITEM).contains('Critical').click();
+
+      cy.wait('@riskFilteredRequest')
+        .its('request.url')
+        .should('include', 'total_risk=4');
+      hasChip('Total risk', 'Critical');
+    });
+
+    it('applies Workload filter and issues API request with workload parameter', () => {
+      cy.intercept('GET', '**/api/insights/v1/rule/*workload=*').as(
+        'workloadFilteredRequest',
+      );
+      mountComponent({}, {}, ['advisor.workloads']);
+      waitForTableTools();
+
+      selectConditionalFilterOption('Workload');
+      cy.get(CONDITIONAL_FILTER).contains('Filter by workload').click();
+      cy.get(MENU_ITEM).contains('SAP').click();
+
+      cy.wait('@workloadFilteredRequest')
+        .its('request.url')
+        .should('include', 'workload=sap');
+      hasChip('Workload', 'SAP');
+    });
+  });
+
+  describe('sorting', () => {
+    beforeEach(() => {
+      rulesTableApiInterceptor(fixtures);
+      mountComponent();
+      waitForTableTools();
+    });
+
+    it('sorts by Name ascending and descending', () => {
+      cy.get('th').contains('Name').click();
+      waitForTableTools();
+      cy.tableIsSortedBy('Name', 'ascending');
+
+      cy.get('th').contains('Name').click();
+      waitForTableTools();
+      cy.tableIsSortedBy('Name', 'descending');
+    });
+
+    it('sorts by Systems count', () => {
+      cy.get('th').contains('Systems').click();
+      waitForTableTools();
+      cy.tableIsSortedBy('Systems', 'ascending');
+    });
+
+    it('resets sort direction to ascending when clicking another column', () => {
+      cy.get('th').contains('Total risk').click();
+      waitForTableTools();
+      cy.tableIsSortedBy('Total risk', 'ascending');
+
+      cy.get('th').contains('Name').click();
+      waitForTableTools();
+      cy.tableIsSortedBy('Name', 'ascending');
+      cy.get('th')
+        .contains('Total risk')
+        .closest('th')
+        .should('not.have.attr', 'aria-sort');
+    });
+  });
+
+  describe('tooltips', () => {
+    beforeEach(() => {
+      rulesTableApiInterceptor(fixtures);
+      cy.intercept('GET', /\/api\/insights\/v1\/rule.*impacting=true.*/).as(
+        'getTooltipRules',
+      );
+      mountComponent();
+      waitForTableTools();
+    });
+
+    it('shows Incident tooltip on hover', () => {
+      cy.get('.adv-c-label-incident').first().trigger('mouseenter');
+      cy.contains(
+        'Indicates configurations that are currently affecting your systems',
+      ).should('exist');
+    });
+
+    it('shows Critical total risk tooltip on hover', () => {
+      cy.get('td[data-label="Total risk"] .pf-m-red')
+        .first()
+        .trigger('mouseenter');
+      cy.contains(CRITICAL_TOOLTIP_CONTENT).should('exist');
+    });
+
+    it('shows Important total risk tooltip on hover', () => {
+      cy.get('td[data-label="Total risk"] .pf-m-orange')
+        .first()
+        .trigger('mouseenter');
+      cy.contains(IMPORTANT_TOOLTIP_CONTENT).should('exist');
+    });
+  });
+
+  describe('row actions and modals', () => {
+    beforeEach(() => {
+      rulesTableApiInterceptor(fixtures);
+      cy.intercept('POST', '**/api/insights/v1/ack/', {
+        statusCode: 200,
+        body: {},
+      }).as('disableRule');
+    });
+
+    it('opens disable modal, inputs justification, submits, and triggers API', () => {
+      mountComponent({}, { isDisableRecEnabled: true });
+      waitForTableTools();
+
       cy.clickOnRowKebab(
         'Reboot fails when there is no "kernelopts" option in the grubenv',
       );
-      cy.contains('Disable recommendation').should('be.visible');
+      cy.contains('Disable recommendation').should('exist').click();
+
+      // Verify modal is open with explanation text
+      cy.get('[role="dialog"]').should('be.visible');
+      cy.contains(
+        'This recommendation will not be shown in reports and dashboards.',
+      ).should('be.visible');
+
+      // Type justification note
+      cy.get('#disable-rule-justification').type('Testing disable rule');
+
+      // Click save button
+      cy.get('button[data-ouia-component-id="confirm"]').click();
+
+      // Verify API request was made with correct payload
+      cy.wait('@disableRule').its('request.body').should('deep.include', {
+        rule_id: 'empty_grubenv|EMPTY_GRUBENV_KERNELOPTS',
+        justification: 'Testing disable rule',
+      });
+
+      // Modal should be closed
+      cy.get('[role="dialog"]').should('not.exist');
+    });
+
+    it('opens disable modal and cancels without submitting', () => {
+      mountComponent({}, { isDisableRecEnabled: true });
+      waitForTableTools();
+
+      cy.clickOnRowKebab(
+        'Reboot fails when there is no "kernelopts" option in the grubenv',
+      );
+      cy.contains('button.pf-v6-c-menu__item, button', 'Disable recommendation')
+        .should('exist')
+        .click({ force: true });
+
+      cy.get('[role="dialog"]').should('be.visible');
+      cy.get('button[data-ouia-component-id="cancel"]').click();
+      cy.get('[role="dialog"]').should('not.exist');
+    });
+
+    it('hides kebab menu when isDisableRecEnabled is false', () => {
+      mountComponent({}, { isDisableRecEnabled: false });
+      waitForTableTools();
+
+      cy.get('button[aria-label="Kebab toggle"]').should('not.exist');
     });
   });
 
-  describe('Combined permissions', () => {
-    it('shows both export and disable when all permissions granted', () => {
-      mountComponent(
-        {},
-        {
-          isExportEnabled: true,
-          isDisableRecEnabled: true,
-        },
-      );
-      cy.get('button[aria-label="Export"]').should('exist');
-      cy.get('button[aria-label="Kebab toggle"]').should('exist');
+  describe('export controls and permissions', () => {
+    beforeEach(() => {
+      rulesTableApiInterceptor(fixtures);
     });
 
-    it('shows only export when only export permission granted', () => {
-      mountComponent(
-        {},
-        {
-          isExportEnabled: true,
-          isDisableRecEnabled: false,
-        },
-      );
-      cy.get('button[aria-label="Export"]').should('exist');
-      cy.get('button[aria-label="Kebab toggle"]').should('not.exist');
+    it('renders export button and shows CSV and JSON options when isExportEnabled is true', () => {
+      mountComponent({}, { isExportEnabled: true });
+      waitForTableTools();
+
+      checkExportDropdownOptions();
     });
 
-    it('shows only disable when only disable permission granted', () => {
-      mountComponent(
-        {},
-        {
-          isExportEnabled: false,
-          isDisableRecEnabled: true,
-        },
+    it('exports all items across multiple pages when export is triggered', () => {
+      mountComponent({}, { isExportEnabled: true });
+      waitForTableTools();
+
+      cy.intercept('GET', '**/api/insights/v1/rule/*limit=50*').as(
+        'getExportBatch',
       );
+
+      cy.get('button[aria-label="Export"]').should('exist').click();
+      cy.contains('Export to JSON').click();
+
+      // TableTools batched exporter queries batched requests
+      cy.wait('@getExportBatch')
+        .its('request.url')
+        .should('include', 'limit=50')
+        .and('include', 'offset=0');
+    });
+
+    it('hides export button when isExportEnabled is false', () => {
+      mountComponent({}, { isExportEnabled: false });
+      waitForTableTools();
+
       cy.get('button[aria-label="Export"]').should('not.exist');
-      cy.get('button[aria-label="Kebab toggle"]').should('exist');
     });
+  });
 
-    it('shows neither export nor disable when no permissions granted', () => {
-      mountComponent(
-        {},
+  describe('empty states and disabled rules transition (GAP-RT-01)', () => {
+    const disabledRule = {
+      rule_id: 'disabled_rule_alpha|DISABLED_RULE_ALPHA',
+      description: 'Disabled kernel parameter recommendation',
+      publish_date: '2026-01-01T00:00:00Z',
+      total_risk: 3,
+      impacted_systems_count: 3,
+      playbook_count: 1,
+      rule_status: 'disabled',
+      resolution_set: [
         {
-          isExportEnabled: false,
-          isDisableRecEnabled: false,
+          has_playbook: true,
+          resolution: 'Update kernel boot parameters',
+          resolution_risk: { name: 'Moderate', risk: 2 },
         },
+      ],
+      impact: { name: 'Moderate', impact: 3 },
+      likelihood: 3,
+      category: { id: 3, name: 'Stability' },
+    };
+
+    it('transitions from zero enabled rules empty state to disabled rules view', () => {
+      cy.intercept('GET', /\/api\/insights\/v1\/rule.*/, (req) => {
+        const url = new URL(req.url);
+        const status = url.searchParams.get('rule_status');
+        if (status === 'disabled') {
+          req.reply({
+            statusCode: 200,
+            body: {
+              data: [disabledRule],
+              meta: { count: 1, total: 1 },
+            },
+          });
+        } else {
+          req.reply({
+            statusCode: 200,
+            body: {
+              data: [],
+              meta: { count: 0, total: 0 },
+            },
+          });
+        }
+      }).as('getRules');
+
+      mountComponent();
+      cy.wait('@getRules');
+
+      cy.get('.pf-v6-c-empty-state').should('be.visible');
+      cy.contains('No recommendations').should('be.visible');
+      cy.contains(
+        'None of your connected systems are affected by enabled recommendations.',
+      ).should('be.visible');
+      hasChip('Status', 'Enabled');
+
+      cy.intercept('GET', '**/api/insights/v1/rule/*rule_status=disabled*').as(
+        'getDisabledRules',
       );
-      cy.get('button[aria-label="Export"]').should('not.exist');
-      cy.get('button[aria-label="Kebab toggle"]').should('not.exist');
+      cy.contains('button', 'Include disabled recommendations')
+        .should('be.visible')
+        .click();
+
+      cy.wait('@getDisabledRules')
+        .its('request.url')
+        .should('include', 'rule_status=disabled');
+
+      hasChip('Status', 'Disabled');
+      cy.contains('Disabled kernel parameter recommendation').should(
+        'be.visible',
+      );
+      cy.contains('button', 'Include disabled recommendations').should(
+        'not.exist',
+      );
     });
   });
 });

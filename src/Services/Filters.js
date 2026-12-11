@@ -8,11 +8,6 @@ export const filtersInitialState = {
     limit: 20,
     offset: 0,
   },
-  pathState: {
-    sort: '-recommendation_level',
-    limit: 20,
-    offset: 0,
-  },
   sysState: { sort: '-last_seen', limit: 20, offset: 0 },
   selectedTags: [],
   workloads: {},
@@ -28,9 +23,6 @@ const filters = createSlice({
     updateSysFilters(state, action) {
       state.sysState = action.payload;
     },
-    updatePathFilters(state, action) {
-      state.pathState = action.payload;
-    },
     updateTags(state, action) {
       state.selectedTags = action.payload;
     },
@@ -43,7 +35,6 @@ const filters = createSlice({
 export const {
   updateRecFilters,
   updateSysFilters,
-  updatePathFilters,
   updateTags,
   updateWorkloads,
 } = filters.actions;

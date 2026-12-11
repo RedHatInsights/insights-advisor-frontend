@@ -4,6 +4,9 @@ import {
   filtersSerialiser,
   toExportParams,
 } from './tableSerializers';
+import rulesTableFilters, {
+  impactingFilter,
+} from '../PresentationalComponents/RulesTable/Filters';
 
 describe('paginationSerialiser', () => {
   it('converts page 1 correctly', () => {
@@ -379,6 +382,31 @@ describe('filtersSerialiser', () => {
         key1: 'value1',
         key2: 'value2',
         fromPrevious: 'value1',
+      });
+    });
+  });
+
+  describe('production RulesTable filters integration', () => {
+    it('correctly maps TableTools kebab-case "systems-impacted" label to "impacting" param', () => {
+      const result = filtersSerialiser({ 'systems-impacted': ['true'] }, [
+        impactingFilter,
+      ]);
+      expect(result).toEqual({ impacting: 'true' });
+    });
+
+    it('correctly serializes multiple production filters together', () => {
+      const result = filtersSerialiser(
+        {
+          'systems-impacted': ['true'],
+          status: ['enabled'],
+          total_risk: ['4', '3'],
+        },
+        rulesTableFilters,
+      );
+      expect(result).toEqual({
+        impacting: 'true',
+        ruleStatus: 'enabled',
+        totalRisk: ['4', '3'],
       });
     });
   });

@@ -44,14 +44,19 @@ export const filtersSerialiser = (state, filters) => {
   return Object.entries(state || {}).reduce((params, [filterId, value]) => {
     const normalizedFilterId = filterId.replace(/-/g, '_');
 
-    const filterConfig = filters.find(
-      (f) =>
+    const filterConfig = filters.find((f) => {
+      const labelKebab = f.label?.toLowerCase().replace(/\s+/g, '-');
+      const labelSnake = f.label?.toLowerCase().replace(/\s+/g, '_');
+      return (
         f.id === filterId ||
         f.id === normalizedFilterId ||
         f.label?.toLowerCase() === filterId ||
+        labelKebab === filterId ||
+        labelSnake === normalizedFilterId ||
         f.filterAttribute === filterId ||
-        f.filterAttribute === normalizedFilterId,
-    );
+        f.filterAttribute === normalizedFilterId
+      );
+    });
 
     if (!filterConfig) return params;
 

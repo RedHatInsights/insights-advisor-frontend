@@ -36,9 +36,13 @@ const useAdvisorReduxFilters = (additionalFilters = {}) => {
   const selectedTags = useSelector(({ filters }) => filters.selectedTags);
   const workloads = useSelector(({ filters }) => filters.workloads);
 
+  const additionalFiltersKey = JSON.stringify(additionalFilters || {});
+  const selectedTagsKey = selectedTags?.join(',') || '';
+  const workloadsKey = JSON.stringify(workloads || {});
+
   // Merge global filters with table-specific params
   const additionalParams = useMemo(() => {
-    let params = { ...additionalFilters };
+    let params = JSON.parse(additionalFiltersKey);
 
     // Add tags filter if any tags are selected
     // Converts array ['RHEL8', 'Production'] to string 'RHEL8,Production'
@@ -49,11 +53,21 @@ const useAdvisorReduxFilters = (additionalFilters = {}) => {
     // Add workload filters using Advisor's workload query builder
     // Converts workloads object to API params (e.g., { sap: true, satellite: true })
     if (workloads) {
+      if (workloads?.SAP?.isSelected) {
+        params.filterSystemProfileSapSystem = true;
+      }
+      if (workloads?.['Ansible Automation Platform']?.isSelected) {
+        params.filterSystemProfileAnsible = true;
+      }
+      if (workloads?.['Microsoft SQL']?.isSelected) {
+        params.filterSystemProfileMssql = true;
+      }
       params = { ...params, ...workloadQueryBuilder(workloads) };
     }
 
     return params;
-  }, [selectedTags, workloads, JSON.stringify(additionalFilters)]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedTagsKey, workloadsKey, additionalFiltersKey]);
 
   return {
     additionalParams,

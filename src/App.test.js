@@ -61,7 +61,6 @@ describe('App tag processing logic', () => {
         selectedTags: [],
         workloads: {},
         recState: {},
-        pathState: {},
         sysState: {},
       },
     });
