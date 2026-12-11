@@ -16,6 +16,7 @@ import {
 } from '../../../cypress/support/interceptors';
 import FlagProvider from '@unleash/proxy-client-react';
 import { hasChip, removeAllFilterChipsPf6 } from '../../../cypress/utils/table';
+import { updateWorkloads } from '../../Services/Filters';
 import {
   waitForTableTools,
   checkTableToolsHeaders,
@@ -39,8 +40,12 @@ const flagProviderConfig = {
   appName: 'abc',
 };
 
-const mountComponent = (envContextOverrides = {}, pathwayOverrides = {}) => {
-  featureFlagInterceptor(['advisor-tabletools-migration']);
+const mountComponent = (
+  envContextOverrides = {},
+  pathwayOverrides = {},
+  storeSetup = null,
+) => {
+  featureFlagInterceptor([]);
   cy.intercept('POST', '**/feature_flags/client/metrics', { statusCode: 200 });
 
   let envContext = createTestEnvironmentContext();
@@ -97,6 +102,11 @@ const mountComponent = (envContextOverrides = {}, pathwayOverrides = {}) => {
     },
   });
 
+  const store = initStore();
+  if (storeSetup) {
+    storeSetup(store);
+  }
+
   cy.mount(
     <QueryClientProvider client={queryClient}>
       <FlagProvider config={flagProviderConfig}>
@@ -108,7 +118,7 @@ const mountComponent = (envContextOverrides = {}, pathwayOverrides = {}) => {
               locale={navigator.language.slice(0, 2)}
               messages={messages}
             >
-              <Provider store={initStore()}>
+              <Provider store={store}>
                 <Routes>
                   <Route
                     path="recommendations/pathways/:id"
@@ -162,8 +172,46 @@ describe('Pathway Details (TableTools Implementation)', () => {
       checkTotalRiskRowOrder('descending');
     });
 
-    it('applies default filters (Systems impacted: 1 or more)', () => {
+    it('applies default filters (Systems impacted: 1 or more) and includes pathway slug and impacting in query', () => {
+      cy.get('@getRules.all', { timeout: 10000 }).should((interceptions) => {
+        const request = interceptions.find(
+          (i) =>
+            i.request.url.includes('impacting=true') &&
+            i.request.url.includes('pathway=test-pathway'),
+        )?.request;
+        expect(request, 'Found debounced request with default filters').to
+          .exist;
+        const url = new URL(request.url);
+        expect(url.searchParams.get('pathway'), 'Pathway slug filter').to.equal(
+          'test-pathway',
+        );
+        expect(
+          url.searchParams.get('impacting'),
+          'Impacting query param',
+        ).to.equal('true');
+      });
       hasChip('Systems impacted', '1 or more');
+    });
+
+    it('includes Redux workload filters in rules query when global workloads are set', () => {
+      cy.intercept('GET', '**/api/insights/v1/rule/*sap_system*').as(
+        'pathwayWorkloadRulesCall',
+      );
+      mountComponent({}, {}, (store) =>
+        store.dispatch(updateWorkloads({ SAP: { isSelected: true } })),
+      );
+      waitForTableTools();
+
+      cy.wait('@pathwayWorkloadRulesCall').then(({ request }) => {
+        const url = new URL(request.url);
+        expect(url.searchParams.get('pathway'), 'Pathway slug').to.equal(
+          'test-pathway',
+        );
+        expect(
+          url.searchParams.get('filter[system_profile][sap_system]'),
+          'SAP workload filter',
+        ).to.equal('true');
+      });
     });
 
     it('displays Name as the default conditional filter', () => {
@@ -178,7 +226,7 @@ describe('Pathway Details (TableTools Implementation)', () => {
       waitForTableTools();
       cy.get('button').contains('Reset filters').should('exist');
       cy.get('button').contains('Reset filters').click();
-      waitForTableTools();
+      waitForTableTools(RULES_TABLE_ROOT, false);
       hasChip('Systems impacted', '1 or more');
       cy.get('button').contains('Reset filters').should('not.exist');
     });

@@ -7,6 +7,7 @@ import { FormattedMessage } from 'react-intl';
 import { t_global_icon_color_status_success_default } from '@patternfly/react-tokens';
 import MessageState from '../../MessageState/MessageState';
 import { messageMapping } from '../helpers';
+import messages from '../../../Messages';
 
 const EmptyState = ({ filters, toggleRulesDisabled }) => {
   const ruleStatus = Array.isArray(filters.rule_status)
@@ -24,7 +25,9 @@ const EmptyState = ({ filters, toggleRulesDisabled }) => {
     >
       {ruleStatus === 'enabled' && (
         <Button variant="link" onClick={() => toggleRulesDisabled('disabled')}>
-          <FormattedMessage id="rulestable.norulehits.adddisabledbutton" />
+          <FormattedMessage
+            {...messages.rulesTableNoRuleHitsAddDisabledButton}
+          />
         </Button>
       )}
     </MessageState>

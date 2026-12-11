@@ -66,6 +66,10 @@ export const Remediation = {
   props: { modifier: 'fitContent' },
 };
 
+/**
+ * Default ordered array of columns for RulesTable.
+ * @type {RulesTableColumn[]}
+ */
 export default [
   Recommendation,
   Modified,

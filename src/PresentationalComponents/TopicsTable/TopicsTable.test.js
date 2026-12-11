@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import TopicsTableNew from './TopicsTable.new';
+import TopicsTable from './TopicsTable';
 
 // Capture the props passed to StaticTableToolsTable so we can assert on the
 // pagination options without pulling in the full bastilian-tabletools runtime.
@@ -47,13 +47,13 @@ const buildTopics = (count) =>
     impacted_systems_count: i,
   }));
 
-const renderComponent = (props) => render(<TopicsTableNew props={props} />);
+const renderComponent = (props) => render(<TopicsTable props={props} />);
 
 beforeEach(() => {
   mockCapturedTableProps = undefined;
 });
 
-describe('TopicsTable.new - pagination handling', () => {
+describe('TopicsTable - pagination handling', () => {
   it('sets perPage to the total number of topics so all rows render', () => {
     const topics = buildTopics(17);
 
@@ -99,7 +99,7 @@ describe('TopicsTable.new - pagination handling', () => {
   });
 });
 
-describe('TopicsTable.new - rendering states', () => {
+describe('TopicsTable - rendering states', () => {
   it('shows skeleton while loading', () => {
     renderComponent({
       data: [],
