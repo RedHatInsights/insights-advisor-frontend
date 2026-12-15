@@ -178,7 +178,7 @@ describe('Pathway Details (TableTools Implementation)', () => {
       waitForTableTools();
       cy.get('button').contains('Reset filters').should('exist');
       cy.get('button').contains('Reset filters').click();
-      waitForTableTools();
+      waitForTableTools(RULES_TABLE_ROOT, false);
       hasChip('Systems impacted', '1 or more');
       cy.get('button').contains('Reset filters').should('not.exist');
     });
