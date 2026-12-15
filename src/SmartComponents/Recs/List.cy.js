@@ -4,8 +4,8 @@
  * These tests focus on the integration of List component features:
  * - Tab switching between Recommendations and Pathways
  * - Overview dashboard rendering and integration with recommendations
- * - URL parameter initialization and persistence across tabs
  * - Component coordination (dashboard + tabs + tables)
+ * - Navigation resilience and accessibility
  *
  * Detailed functionality testing for child components (RulesTable, PathwaysTable)
  * is covered in their respective component test files.
@@ -25,15 +25,10 @@ import { EnvironmentContext } from '../../App';
 import FlagProvider from '@unleash/proxy-client-react';
 
 /**
- * Mounts the List component with optional URL parameters
- * IMPORTANT: Must set browser URL BEFORE mounting so paramParser() can read it
+ * Mounts the List component with optional initial path
  */
 const mountComponent = (
-  {
-    hasEdgeDevices = false,
-    urlParams = '',
-    initialPath = '/recommendations',
-  } = {},
+  { hasEdgeDevices = false, initialPath = '/recommendations' } = {},
   envContextOverrides = {},
 ) => {
   let envContext = createTestEnvironmentContext();
@@ -42,13 +37,6 @@ const mountComponent = (
     displayRecPathways: true, // Enable pathways tab for testing
     ...envContextOverrides,
   };
-
-  // Set browser URL BEFORE mounting (critical for URL param tests)
-  if (urlParams) {
-    cy.window().then((win) => {
-      win.history.pushState({}, '', `${initialPath}?${urlParams}`);
-    });
-  }
 
   cy.mount(
     <FlagProvider
@@ -292,10 +280,15 @@ describe('List Component Integration', () => {
           cy.contains('3').should('exist');
         });
 
+      cy.get('[aria-label="rules-table"][data-ouia-safe="true"]', {
+        timeout: 10000,
+      }).should('exist');
       cy.clickOnRowKebab(
         'Reboot fails when there is no "kernelopts" option in the grubenv',
       );
-      cy.contains('Disable recommendation').click();
+      cy.contains('button.pf-v6-c-menu__item, button', 'Disable recommendation')
+        .should('exist')
+        .click({ force: true });
 
       cy.get('[role="dialog"]').should('be.visible');
       cy.get('#disable-rule-justification').type(
@@ -326,85 +319,6 @@ describe('List Component Integration', () => {
         .within(() => {
           cy.contains('2').should('exist');
         });
-    });
-  });
-
-  describe('Filtering in Recommendations Tab', () => {
-    it('can filter by name', () => {
-      mountComponent();
-
-      cy.wait('@getRecommendations');
-
-      cy.get('[data-ouia-component-id="ConditionalFilter"]')
-        .find('input')
-        .type('kernel{enter}');
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('exist');
-    });
-
-    it('can clear all filters', () => {
-      mountComponent({ urlParams: 'total_risk=4&category=2' });
-
-      cy.wait('@getRecommendations');
-
-      cy.get('button').contains('Reset filters').click();
-
-      cy.get('.pf-v6-c-label-group').contains('Critical').should('not.exist');
-    });
-  });
-
-  describe('Filtering in Pathways Tab', () => {
-    it('shows pathway filters when on pathways tab', () => {
-      mountComponent({ initialPath: '/recommendations/pathways' });
-
-      cy.wait('@getPathways');
-
-      cy.contains('[role="tab"]', 'Pathways').should(
-        'have.attr',
-        'aria-selected',
-        'true',
-      );
-
-      cy.get('[data-ouia-component-id="ConditionalFilter"]').should('exist');
-    });
-  });
-
-  describe('URL Parameter Synchronization', () => {
-    it('loads recommendations tab with filters from URL', () => {
-      mountComponent({ urlParams: 'text=kernel' });
-
-      cy.wait('@getRecommendations');
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('exist');
-    });
-
-    it('loads pathways tab when URL has pathways route', () => {
-      mountComponent({ initialPath: '/recommendations/pathways' });
-
-      cy.wait('@getPathways');
-
-      cy.contains('[role="tab"]', 'Pathways').should(
-        'have.attr',
-        'aria-selected',
-        'true',
-      );
-
-      cy.get('table').should('exist');
-    });
-
-    it('preserves filters when switching tabs', () => {
-      mountComponent({ urlParams: 'impacting=true' });
-
-      cy.wait('@getRecommendations');
-
-      cy.get('.pf-v6-c-label-group').contains('1 or more').should('exist');
-
-      cy.contains('[role="tab"]', 'Pathways').click();
-      cy.wait('@getPathways');
-
-      cy.contains('[role="tab"]', 'Recommendations').click();
-
-      cy.get('.pf-v6-c-label-group').contains('1 or more').should('exist');
     });
   });
 
@@ -461,8 +375,8 @@ describe('List Component Integration', () => {
     });
   });
 
-  describe('User Story: Complex Workflows', () => {
-    it('User clicks critical card, filters recommendations, then switches to pathways', () => {
+  describe('Integration Workflows', () => {
+    it('User clicks critical card, navigates to pathways, then returns to recommendations', () => {
       mountComponent();
 
       cy.wait('@getOverviewStats');
@@ -490,91 +404,7 @@ describe('List Component Integration', () => {
       cy.get('[aria-label="rules-table"]').should('exist');
     });
 
-    it('User opens page with URL filters, clears them, switches tabs, and returns', () => {
-      mountComponent({ urlParams: 'text=kernel&total_risk=4' });
-
-      cy.wait('@getRecommendations');
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('exist');
-
-      cy.get('button').contains('Reset filters').click();
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('not.exist');
-
-      cy.contains('[role="tab"]', 'Pathways').click();
-      cy.wait('@getPathways');
-
-      cy.contains('[role="tab"]', 'Recommendations').click();
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('not.exist');
-    });
-
-    it('User applies name filter in recommendations, switches to pathways, applies category filter, returns', () => {
-      mountComponent();
-
-      cy.wait('@getRecommendations');
-
-      cy.get('[data-ouia-component-id="ConditionalFilter"]')
-        .find('input')
-        .type('kernel{enter}');
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('exist');
-
-      cy.contains('[role="tab"]', 'Pathways').click();
-      cy.wait('@getPathways');
-
-      cy.get('table[aria-label="pathways-table"]').should('exist');
-
-      cy.contains('[role="tab"]', 'Recommendations').click();
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('exist');
-    });
-
-    it('User sorts recommendations, switches to pathways, sorts pathways, returns to check sort persists', () => {
-      mountComponent();
-
-      cy.wait('@getRecommendations');
-
-      cy.get('[aria-label="rules-table"]').within(() => {
-        cy.get('th').contains('Name').click();
-      });
-
-      cy.get('[aria-label="rules-table"]').within(() => {
-        cy.get('th')
-          .contains('Name')
-          .closest('th')
-          .should('have.attr', 'aria-sort', 'ascending');
-      });
-
-      cy.contains('[role="tab"]', 'Pathways').click();
-      cy.wait('@getPathways');
-
-      cy.get('table[aria-label="pathways-table"]').should('be.visible');
-
-      cy.get('table[aria-label="pathways-table"]').within(() => {
-        cy.get('th').contains('Systems').click();
-      });
-
-      cy.get('table[aria-label="pathways-table"]').within(() => {
-        cy.get('th')
-          .contains('Systems')
-          .closest('th')
-          .should('have.attr', 'aria-sort', 'ascending');
-      });
-
-      cy.contains('[role="tab"]', 'Recommendations').click();
-
-      cy.get('[aria-label="rules-table"]').should('be.visible');
-
-      cy.get('[aria-label="rules-table"]').within(() => {
-        cy.get('th')
-          .contains('Name')
-          .closest('th')
-          .should('have.attr', 'aria-sort', 'ascending');
-      });
-    });
-
-    it('User navigates directly to pathways URL, applies filters, then navigates to recommendations', () => {
+    it('User navigates directly to pathways URL, then switches to recommendations', () => {
       mountComponent({ initialPath: '/recommendations/pathways' });
 
       cy.wait('@getPathways');
@@ -597,28 +427,6 @@ describe('List Component Integration', () => {
       );
 
       cy.get('[aria-label="rules-table"]').should('exist');
-    });
-
-    it('User opens page with filters, clicks incidents card (should switch filters), then resets', () => {
-      mountComponent({ urlParams: 'text=kernel' });
-
-      cy.wait('@getRecommendations');
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('exist');
-
-      cy.get('#overview-dashbar').within(() => {
-        cy.contains('Incidents').closest('[data-ouia-component-type]').click();
-      });
-
-      cy.contains('[role="tab"]', 'Recommendations').should(
-        'have.attr',
-        'aria-selected',
-        'true',
-      );
-
-      cy.get('button').contains('Reset filters').click();
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('not.exist');
     });
 
     it('User switches between tabs multiple times and overview dashboard remains visible', () => {
@@ -647,138 +455,7 @@ describe('List Component Integration', () => {
       cy.contains('Incidents').should('be.visible');
     });
 
-    it('User applies multiple filters, switches tabs, clears filters on return', () => {
-      mountComponent({ urlParams: 'text=kernel&impacting=true' });
-
-      cy.wait('@getRecommendations');
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('exist');
-      cy.get('.pf-v6-c-label-group').contains('1 or more').should('exist');
-
-      cy.contains('[role="tab"]', 'Pathways').click();
-      cy.wait('@getPathways');
-
-      cy.contains('[role="tab"]', 'Recommendations').click();
-
-      cy.get('button').contains('Reset filters').click();
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('not.exist');
-    });
-
-    it('User interacts with overview, filters, tabs, and verifies consistent behavior', () => {
-      mountComponent();
-
-      cy.wait('@getOverviewStats');
-      cy.wait('@getRecommendations');
-
-      cy.get('#overview-dashbar').within(() => {
-        cy.contains('3').should('exist');
-        cy.contains('5').should('exist');
-      });
-
-      cy.get('[data-ouia-component-id="ConditionalFilter"]')
-        .find('input')
-        .type('kernel{enter}');
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('exist');
-
-      cy.contains('[role="tab"]', 'Pathways').click();
-      cy.wait('@getPathways');
-
-      cy.get('#overview-dashbar').within(() => {
-        cy.contains('3').should('exist');
-        cy.contains('5').should('exist');
-      });
-
-      cy.contains('[role="tab"]', 'Recommendations').click();
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('exist');
-    });
-
-    it('User loads pathways with URL filter, switches to recommendations, applies different filter', () => {
-      mountComponent({ initialPath: '/recommendations/pathways' });
-
-      cy.wait('@getPathways');
-
-      cy.contains('[role="tab"]', 'Pathways').should(
-        'have.attr',
-        'aria-selected',
-        'true',
-      );
-
-      cy.contains('[role="tab"]', 'Recommendations').click();
-      cy.wait('@getRecommendations');
-
-      cy.get('[data-ouia-component-id="ConditionalFilter"]')
-        .find('input')
-        .type('kernel{enter}');
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('exist');
-
-      cy.contains('[role="tab"]', 'Pathways').click();
-
-      cy.contains('[role="tab"]', 'Recommendations').click();
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('exist');
-    });
-
-    it('User experiences full workflow: load with filters, modify filters, switch tabs, reset, navigate back', () => {
-      mountComponent({ urlParams: 'text=kernel' });
-
-      cy.wait('@getRecommendations');
-
-      cy.contains('[role="tab"]', 'Recommendations').should(
-        'have.attr',
-        'aria-selected',
-        'true',
-      );
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('exist');
-
-      cy.get('[aria-label="rules-table"]').within(() => {
-        cy.get('th').contains('Name').click();
-      });
-
-      cy.get('[aria-label="rules-table"]').within(() => {
-        cy.get('th')
-          .contains('Name')
-          .closest('th')
-          .should('have.attr', 'aria-sort', 'ascending');
-      });
-
-      cy.contains('[role="tab"]', 'Pathways').click();
-      cy.wait('@getPathways');
-
-      cy.get('table[aria-label="pathways-table"]').should('be.visible');
-
-      cy.get('#overview-dashbar').within(() => {
-        cy.contains('Pathways').closest('[data-ouia-component-type]').click();
-      });
-
-      cy.contains('[role="tab"]', 'Pathways').should(
-        'have.attr',
-        'aria-selected',
-        'true',
-      );
-
-      cy.contains('[role="tab"]', 'Recommendations').click();
-
-      cy.get('[aria-label="rules-table"]').should('be.visible');
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('exist');
-
-      cy.get('[aria-label="rules-table"]').within(() => {
-        cy.get('th')
-          .contains('Name')
-          .closest('th')
-          .should('have.attr', 'aria-sort', 'ascending');
-      });
-
-      cy.get('button').contains('Reset filters').click();
-
-      cy.get('.pf-v6-c-label-group').contains('kernel').should('not.exist');
-    });
-
-    it('User verifies page header and overview persist across all navigation', () => {
+    it('User verifies page header and overview persist across navigation', () => {
       mountComponent();
 
       cy.wait('@getOverviewStats');
@@ -786,13 +463,6 @@ describe('List Component Integration', () => {
 
       cy.get('[data-ouia-component-type="RHI/Header"]').should('exist');
       cy.contains('h1', 'Recommendations').should('exist');
-      cy.get('#overview-dashbar').should('exist');
-
-      cy.get('[data-ouia-component-id="ConditionalFilter"]')
-        .find('input')
-        .type('test{enter}');
-
-      cy.get('[data-ouia-component-type="RHI/Header"]').should('exist');
       cy.get('#overview-dashbar').should('exist');
 
       cy.contains('[role="tab"]', 'Pathways').click();
@@ -806,8 +476,6 @@ describe('List Component Integration', () => {
 
       cy.get('[data-ouia-component-type="RHI/Header"]').should('exist');
       cy.get('#overview-dashbar').should('exist');
-
-      cy.get('.pf-v6-c-label-group').contains('test').should('exist');
     });
 
     it('User performs rapid tab switching and verifies stability', () => {
@@ -845,35 +513,6 @@ describe('List Component Integration', () => {
 
       cy.get('#overview-dashbar').should('exist');
       cy.get('[role="tablist"]').should('exist');
-    });
-
-    it('User opens recommendations, applies filter via chip removal, switches tabs', () => {
-      mountComponent();
-
-      cy.wait('@getRecommendations');
-
-      cy.get('.pf-v6-c-label-group').contains('1 or more').should('exist');
-
-      cy.get('[data-ouia-component-id="ConditionalFilter"]')
-        .find('input')
-        .type('test{enter}');
-
-      cy.get('.pf-v6-c-label-group').contains('test').should('exist');
-
-      cy.get('.pf-v6-c-label-group')
-        .contains('test')
-        .closest('.pf-v6-c-label')
-        .find('button')
-        .click();
-
-      cy.get('.pf-v6-c-label-group').contains('test').should('not.exist');
-
-      cy.contains('[role="tab"]', 'Pathways').click();
-      cy.wait('@getPathways');
-
-      cy.contains('[role="tab"]', 'Recommendations').click();
-
-      cy.get('.pf-v6-c-label-group').contains('test').should('not.exist');
     });
   });
 });

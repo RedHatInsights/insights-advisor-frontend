@@ -56,13 +56,7 @@ export const matchPermissions = (permissionA, permissionB) => {
   );
 };
 
-/**
- * Checks whether user has particular permissions
- * @param {array} requestedPerms - array of strings each representing a permission (defined in constants.js > PERMISSIONS)
- * @param app - application to get permissions for
- * @returns {array} - array where first element is an array of bools, representing each permission from parameter array,
- * second element is bool whether permissions are loading
- */
+/** Checks whether user has requested permissions. Returns [permissionsArray, isLoading]. */
 export const useRbac = (requestedPerms, app = 'advisor') => {
   const [allPerms, setAllPerms] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -75,7 +69,7 @@ export const useRbac = (requestedPerms, app = 'advisor') => {
       setAllPerms(permissions);
       setLoading(false);
     });
-  }, []);
+  }, [app, chrome?.getUserPermissions, chrome?.auth?.getUserPermissions]);
 
   if (loading) {
     return [requestedPerms.map(() => []), true];
@@ -166,12 +160,7 @@ export const useIopEnvironmentContext = () => {
   );
 };
 
-/**
- * Hook to coordinate overview dashboard refetching when rules change
- * @returns {object} - { handleOverviewRefetchReady, handleRuleChange }
- * - handleOverviewRefetchReady: callback to register the overview refetch function
- * - handleRuleChange: callback to trigger overview refetch after a rule changes
- */
+/** Coordinates overview dashbar refetching when rules change. */
 export const useOverviewRefetchOnRuleChange = () => {
   const overviewRefetchRef = useRef(null);
 

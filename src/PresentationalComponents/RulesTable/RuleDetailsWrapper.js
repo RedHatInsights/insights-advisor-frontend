@@ -35,15 +35,7 @@ const ruleResolutionRisk = (rule) => {
 };
 
 /**
- * Expandable row content for RulesTable
- * Shows detailed recommendation information including:
- * - Number of systems with rule disabled
- * - Full rule details (description, tags, KCS articles, etc.)
- * - Link to view affected systems
- *
- * @param {Object} props
- * @param {Object} props.item - The rule data
- * @returns {React.Element}
+ * Expandable row content displaying full recommendation details and host acks.
  */
 const RuleDetailsWrapper = ({ item }) => {
   const rule = item;

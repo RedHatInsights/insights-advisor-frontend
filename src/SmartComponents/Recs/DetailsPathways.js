@@ -17,7 +17,7 @@ import {
   TabTitleText,
   Tabs,
 } from '@patternfly/react-core/dist/esm/components/Tabs/index';
-import { updateRecFilters, updateSysFilters } from '../../Services/Filters';
+import { updateSysFilters } from '../../Services/Filters';
 import { useDispatch, useSelector } from 'react-redux';
 
 import Breadcrumbs from '../../PresentationalComponents/Breadcrumbs/Breadcrumbs';
@@ -35,18 +35,11 @@ import HybridInventory from '../HybridInventoryTabs/HybridInventoryTabs';
 import { systemsCheck } from './helpers';
 import { EnvironmentContext } from '../../App';
 import { useAxiosWithPlatformInterceptors } from '@redhat-cloud-services/frontend-components-utilities/interceptors';
-import { useFeatureFlag } from '../../Utilities/Hooks';
 
 const RulesTable = lazy(
   () =>
     import(
       /* webpackChunkName: 'RulesTable' */ '../../PresentationalComponents/RulesTable/RulesTable'
-    ),
-);
-const RulesTableNew = lazy(
-  () =>
-    import(
-      /* webpackChunkName: 'RulesTableNew' */ '../../PresentationalComponents/RulesTable/RulesTable.new'
     ),
 );
 
@@ -58,9 +51,7 @@ const PathwayDetails = () => {
   const selectedTags = useSelector(({ filters }) => filters.selectedTags);
   const axios = useAxiosWithPlatformInterceptors();
   const workloads = useSelector(({ filters }) => filters.workloads);
-  const recFilters = useSelector(({ filters }) => filters.recState);
   const sysFilters = useSelector(({ filters }) => filters.sysState);
-  const useNewRulesTable = useFeatureFlag('advisor-tabletools-migration');
 
   const [conventionalSystemsCount, setConventionalSystemsCount] = useState(0);
   const [areCountsLoading, setCountsLoading] = useState(true);
@@ -120,19 +111,8 @@ const PathwayDetails = () => {
   };
 
   useEffect(() => {
-    const initiaRecFilters = { ...recFilters };
     const initiaSysFilters = { ...sysFilters };
     const defaultFilters = { pathway: pathwayName, limit: 20, offset: 0 };
-    // TODO: [TableTools Migration] Remove legacy Redux filter synchronization once old RulesTable is retired
-    if (!useNewRulesTable) {
-      dispatch(
-        updateRecFilters({
-          ...defaultFilters,
-          sort: 'category',
-          impacting: true,
-        }),
-      );
-    }
     dispatch(
       updateSysFilters({
         ...defaultFilters,
@@ -140,14 +120,10 @@ const PathwayDetails = () => {
     );
     scrollDown();
     return () => {
-      // TODO: [TableTools Migration] Remove legacy Redux filter synchronization once old RulesTable is retired
-      if (!useNewRulesTable) {
-        dispatch(updateRecFilters(initiaRecFilters));
-      }
       dispatch(updateSysFilters(initiaSysFilters));
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [useNewRulesTable]);
+  }, [pathwayName]);
 
   useEffect(() => {
     if (
@@ -230,15 +206,10 @@ const PathwayDetails = () => {
               <Loading />
             ) : (
               <Suspense fallback={<Loading />}>
-                {/* TODO: [TableTools Migration] Remove legacy RulesTable fallback once old RulesTable is retired */}
-                {useNewRulesTable ? (
-                  <RulesTableNew
-                    pathway={pathwayName}
-                    isTabActive={activeTab === 0}
-                  />
-                ) : (
-                  <RulesTable pathway={pathwayName} />
-                )}
+                <RulesTable
+                  pathway={pathwayName}
+                  isTabActive={activeTab === 0}
+                />
               </Suspense>
             )}
           </Tab>

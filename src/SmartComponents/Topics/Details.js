@@ -17,17 +17,12 @@ import TimesCircleIcon from '@patternfly/react-icons/dist/esm/icons/times-circle
 import { Title } from '@patternfly/react-core/dist/esm/components/Title/Title';
 import { Truncate } from '@redhat-cloud-services/frontend-components/Truncate';
 import messages from '../../Messages';
-import { updateRecFilters } from '../../Services/Filters';
-import { useDispatch } from 'react-redux';
 import { useTopicQuery } from '../../Services/apiClient';
 import { useIntl } from 'react-intl';
 import { useParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { workloadQueryBuilder } from '../../PresentationalComponents/Common/Tables';
-import { getDefaultImpactingFilter } from '../../PresentationalComponents/RulesTable/helpers';
-import { AccountStatContext } from '../../ZeroStateWrapper';
 import { EnvironmentContext } from '../../App';
-import { useFeatureFlag } from '../../Utilities/Hooks';
 
 const RulesTable = lazy(
   () =>
@@ -35,56 +30,21 @@ const RulesTable = lazy(
       /* webpackChunkName: 'RulesTable' */ '../../PresentationalComponents/RulesTable/RulesTable'
     ),
 );
-const RulesTableNew = lazy(
-  () =>
-    import(
-      /* webpackChunkName: 'RulesTableNew' */ '../../PresentationalComponents/RulesTable/RulesTable.new'
-    ),
-);
 
 const Details = () => {
   const intl = useIntl();
-  const dispatch = useDispatch();
   const envContext = useContext(EnvironmentContext);
   const selectedTags = useSelector(({ filters }) => filters.selectedTags);
   const workloads = useSelector(({ filters }) => filters.workloads);
-  const recFilters = useSelector(({ filters }) => filters.recState);
   const topicId = useParams().id;
   let options = selectedTags?.length && { tags: selectedTags };
   workloads && (options = { ...options, ...workloadQueryBuilder(workloads) });
-  const hasEdgeDevices = useContext(AccountStatContext);
-  const useNewRulesTable = useFeatureFlag('advisor-tabletools-migration');
 
   const {
     data: topic = {},
     isLoading,
     isError,
   } = useTopicQuery(topicId, options, { refetchOnWindowFocus: false });
-
-  useEffect(() => {
-    const initiaRecFilters = { ...recFilters };
-    // TODO: [TableTools Migration] Remove legacy Redux filter synchronization once old RulesTable is retired
-    if (!useNewRulesTable) {
-      dispatch(
-        updateRecFilters({
-          topic: topicId,
-          ...getDefaultImpactingFilter(hasEdgeDevices),
-          rule_status: 'enabled',
-          sort: `-total_risk`,
-          limit: 10,
-          offset: 0,
-        }),
-      );
-    }
-
-    return () => {
-      // TODO: [TableTools Migration] Remove legacy Redux filter synchronization once old RulesTable is retired
-      if (!useNewRulesTable) {
-        dispatch(updateRecFilters(initiaRecFilters));
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [useNewRulesTable]);
 
   useEffect(() => {
     if (topic && topic.name) {
@@ -133,12 +93,7 @@ const Details = () => {
                 {intl.formatMessage(messages.recommendations)}
               </Title>
               <Suspense fallback={<Loading />}>
-                {/* TODO: [TableTools Migration] Remove legacy RulesTable fallback once old RulesTable is retired */}
-                {useNewRulesTable ? (
-                  <RulesTableNew topic={topicId} isTabActive={true} />
-                ) : (
-                  <RulesTable />
-                )}
+                <RulesTable topic={topicId} isTabActive={true} />
               </Suspense>
             </React.Fragment>
           ) : (

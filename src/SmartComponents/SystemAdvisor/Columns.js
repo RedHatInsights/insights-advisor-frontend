@@ -6,9 +6,7 @@ import {
   RemediationCell,
 } from './Cells';
 
-/**
- * Column definitions for SystemAdvisor (tabletools implementation)
- */
+// Column definitions for SystemAdvisor
 
 export const Recommendation = {
   title: 'Description',

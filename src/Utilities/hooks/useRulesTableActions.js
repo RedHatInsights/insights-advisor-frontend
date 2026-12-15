@@ -6,20 +6,7 @@ import useEnableRule from './useEnableRule';
 import { EnvironmentContext } from '../../App';
 
 /**
- * Hook for RulesTable action resolver
- *
- * Provides actionResolver function for bastilian-tabletools
- * following the standard pattern from malware-detection-frontend
- *
- * Actions:
- * - Enable rule: DELETE /ack/{rule_id} - handled directly via useEnableRule
- * - Disable rule: Opens DisableRule modal via callback
- *
- * @param {Object} options
- * @param {Function} options.onDisableClick - Callback to open disable modal
- * @param {Function} options.onRuleChange - Callback invoked after successful rule changes
- * @param {Function} options.refetch - Function to refetch query data
- * @returns {Object} { actionResolver } - Function for table options
+ * Resolves row action items (enable/disable rule) for RulesTable.
  */
 const useRulesTableActions = ({ onDisableClick, onRuleChange, refetch }) => {
   const intl = useIntl();

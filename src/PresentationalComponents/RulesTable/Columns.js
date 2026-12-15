@@ -7,15 +7,7 @@ import {
   RemediationCell,
 } from './Cells';
 
-/**
- * Column definitions for RulesTable (tabletools implementation)
- *
- * Each column exports:
- * - title: Column header text
- * - Component: Cell render component
- * - sortable: API field name for sorting
- * - props: PatternFly table column props (width, modifier)
- */
+// Column definitions for RulesTable
 
 export const Recommendation = {
   title: 'Name',
@@ -66,6 +58,10 @@ export const Remediation = {
   props: { modifier: 'fitContent' },
 };
 
+/**
+ * Default ordered array of columns for RulesTable.
+ * @type {RulesTableColumn[]}
+ */
 export default [
   Recommendation,
   Modified,
