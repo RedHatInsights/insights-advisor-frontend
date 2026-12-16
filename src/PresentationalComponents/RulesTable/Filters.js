@@ -181,6 +181,31 @@ export const workloadFilter = {
 };
 
 /**
+ * Builds the initial active filters for the RulesTable.
+ *
+ * Active filter ids are derived by `bastilian-tabletools` from each filter's
+ * *label* (`stringToId(label)`), not from the `id`/`urlParam` above. That is
+ * why the keys here are `status` ("Status") and `systems-impacted`
+ * ("Systems impacted") rather than `rule_status`/`impacting`.
+ *
+ * See `filterIds.test.js` for a test that derives these ids from the real
+ * filter config instead of assuming them.
+ *
+ * @param {Object} [options] - Options
+ * @param {string} [options.pathway] - When scoped to a pathway, no status default is applied
+ * @param {Record<string, Array<string>>} [options.defaultFilters] - Externally supplied defaults (e.g. the ansible workload default)
+ * @returns {Record<string, Array<string>>} Initial active filters keyed by tabletools filter id
+ */
+export const rulesDefaultActiveFilters = ({
+  pathway,
+  defaultFilters,
+} = {}) => ({
+  ...(pathway ? {} : { status: ['enabled'] }),
+  'systems-impacted': ['true'], // From label "Systems impacted"
+  ...defaultFilters,
+});
+
+/**
  * Returns array of all filter configurations for RulesTable
  */
 export default [

@@ -1,13 +1,9 @@
 import { createSlice } from '@reduxjs/toolkit';
 
+// NOTE: `recState` and its `updateRecFilters` action were removed once the
+// RulesTable moved to `bastilian-tabletools`, which owns its own filter state.
+// Nothing read `filters.recState` any more.
 export const filtersInitialState = {
-  recState: {
-    impacting: ['true'],
-    rule_status: 'enabled',
-    sort: '-total_risk',
-    limit: 20,
-    offset: 0,
-  },
   sysState: { sort: '-last_seen', limit: 20, offset: 0 },
   selectedTags: [],
   workloads: {},
@@ -17,9 +13,6 @@ const filters = createSlice({
   name: 'filters',
   initialState: filtersInitialState,
   reducers: {
-    updateRecFilters(state, action) {
-      state.recState = action.payload;
-    },
     updateSysFilters(state, action) {
       state.sysState = action.payload;
     },
@@ -32,11 +25,7 @@ const filters = createSlice({
   },
 });
 
-export const {
-  updateRecFilters,
-  updateSysFilters,
-  updateTags,
-  updateWorkloads,
-} = filters.actions;
+export const { updateSysFilters, updateTags, updateWorkloads } =
+  filters.actions;
 
 export default filters.reducer;

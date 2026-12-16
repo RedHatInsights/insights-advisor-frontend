@@ -21,7 +21,7 @@ import RuleLabels from '../Labels/RuleLabels';
 import { TagLabelWithTooltip } from '../Cards/OverviewDashbarCard/TagLabelWithTooltip';
 import { EnvironmentContext } from '../../App';
 
-const IopOverviewDashbar = ({ changeTab, onRefetchReady }) => {
+const IopOverviewDashbar = ({ changeTab, onRefetchReady, onApplyFilters }) => {
   const envContext = useContext(EnvironmentContext);
   const { data, refetch } = useOverviewData(envContext);
   const { incidents, critical, important, loaded, isError } = data;
@@ -31,7 +31,7 @@ const IopOverviewDashbar = ({ changeTab, onRefetchReady }) => {
     onRefetchReady?.(refetch);
   }, [onRefetchReady, refetch]);
 
-  const { onClickFilterByName } = useApplyFilters(changeTab);
+  const { onClickFilterByName } = useApplyFilters(changeTab, onApplyFilters);
 
   return !isError ? (
     <Grid hasGutter id="overview-dashbar">
@@ -100,6 +100,7 @@ const IopOverviewDashbar = ({ changeTab, onRefetchReady }) => {
 IopOverviewDashbar.propTypes = {
   changeTab: propTypes.func,
   onRefetchReady: propTypes.func,
+  onApplyFilters: propTypes.func,
 };
 
 export default IopOverviewDashbar;

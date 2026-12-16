@@ -1,5 +1,5 @@
 import './_RulesTable.scss';
-import React, { useMemo, useContext } from 'react';
+import React, { useMemo, useContext, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 import {
   TableStateProvider,
@@ -8,7 +8,7 @@ import {
 } from 'bastilian-tabletools';
 import AdvisorTable from '../AdvisorTable/AdvisorTable';
 import columns from './Columns';
-import filters from './Filters';
+import filters, { rulesDefaultActiveFilters } from './Filters';
 import useRecsQuery from '../../Services/hooks/useRecsQuery';
 import useAdvisorReduxFilters from '../../Utilities/hooks/useAdvisorReduxFilters';
 import RuleDetailsWrapper from './RuleDetailsWrapper';
@@ -51,6 +51,8 @@ const RulesEmptyState = (props) => {
  * @property {string} [pathway] - Optional pathway slug filter to restrict recommendations
  * @property {string} [topic] - Optional topic slug filter to restrict recommendations
  * @property {() => void} [onRuleChange] - Callback invoked when a rule status is modified (enabled/disabled)
+ * @property {Record<string, Array<string>>} [defaultFilters] - Extra filters merged into the table's initial active filters
+ * @property {{ filters: Record<string, Array<string>>, token: number }} [externalFilters] - Filters requested from outside the table (e.g. the Overview cards)
  */
 
 /**
@@ -65,6 +67,8 @@ const RulesTableInner = ({
   pathway,
   topic,
   onRuleChange,
+  defaultFilters,
+  externalFilters,
 }) => {
   const envContext = useContext(EnvironmentContext);
   const isWorkloadFilterEnabled = useFeatureFlag('advisor.workloads');
@@ -78,15 +82,49 @@ const RulesTableInner = ({
     topic,
   });
 
+  const callbacks = useStateCallbacks();
   const {
     current: { reload },
-  } = useStateCallbacks();
+  } = callbacks;
 
-  const { data, loading, refetch, exporter } = useRecsQuery({
+  const { data, loading, error, refetch, exporter } = useRecsQuery({
     useTableState: true,
     skip: !isTabActive,
     params: additionalParams,
   });
+
+  // The table's initial active filters: the built-in defaults plus any
+  // defaults supplied from the outside (e.g. `?workload=ansible`).
+  const initialActiveFilters = useMemo(
+    () => rulesDefaultActiveFilters({ pathway, defaultFilters }),
+    [pathway, defaultFilters],
+  );
+
+  // `OverviewDashbar` lives outside this table's `TableStateProvider`, so it
+  // cannot call `setFilter` itself. Instead it hands a filter request down
+  // through props and we replay it onto the table state here. Each request
+  // carries an incrementing token so clicking the same card twice re-applies.
+  const appliedFilterToken = useRef();
+  useEffect(() => {
+    const token = externalFilters?.token;
+
+    if (token === undefined || appliedFilterToken.current === token) {
+      return;
+    }
+
+    const { setFilter, clearFilters } = callbacks.current;
+    if (typeof setFilter !== 'function') {
+      return;
+    }
+
+    appliedFilterToken.current = token;
+    // Reset to the table defaults first, then apply the requested filters.
+    clearFilters?.();
+    Object.entries({
+      ...initialActiveFilters,
+      ...externalFilters.filters,
+    }).forEach(([filterId, value]) => setFilter(filterId, value));
+  }, [externalFilters, callbacks, initialActiveFilters]);
 
   // Add itemId for expandable rows (required by TableToolsTable)
   const items = useMemo(
@@ -112,10 +150,7 @@ const RulesTableInner = ({
       columns,
       filters: {
         filterConfig: activeFilters,
-        activeFilters: {
-          ...(!pathway ? { status: ['enabled'] } : {}),
-          'systems-impacted': ['true'], // From label "Systems impacted"
-        },
+        activeFilters: initialActiveFilters,
         useReset: true,
       },
       options: {
@@ -131,7 +166,7 @@ const RulesTableInner = ({
     [
       activeFilters,
       actionResolver,
-      pathway,
+      initialActiveFilters,
       envContext?.isDisableRecEnabled,
       envContext?.isExportEnabled,
       exporter,
@@ -144,6 +179,7 @@ const RulesTableInner = ({
         items={items}
         total={data?.meta?.total}
         loading={loading}
+        error={error}
         variant="compact"
         defaults={rulesDefaults}
         aria-label="rules-table"
@@ -162,11 +198,18 @@ const RulesTableInner = ({
   );
 };
 
+const externalFiltersPropType = PropTypes.shape({
+  filters: PropTypes.object,
+  token: PropTypes.number,
+});
+
 RulesTableInner.propTypes = {
   isTabActive: PropTypes.bool,
   pathway: PropTypes.string,
   topic: PropTypes.string,
   onRuleChange: PropTypes.func,
+  defaultFilters: PropTypes.object,
+  externalFilters: externalFiltersPropType,
 };
 
 /**
@@ -176,6 +219,8 @@ RulesTableInner.propTypes = {
  * @property {string} [topic] - Optional topic slug filter
  * @property {() => void} [onRuleChange] - Optional callback when rule status changes
  * @property {Object} [queryClient] - Optional TanStack QueryClient instance override
+ * @property {Record<string, Array<string>>} [defaultFilters] - Extra filters merged into the table's initial active filters
+ * @property {{ filters: Record<string, Array<string>>, token: number }} [externalFilters] - Filters requested from outside the table
  */
 
 /**
@@ -187,6 +232,8 @@ const RulesTable = ({
   topic,
   onRuleChange,
   queryClient,
+  defaultFilters,
+  externalFilters,
 }) => {
   return (
     <QueryProviderWithUtilities {...(queryClient ? { queryClient } : {})}>
@@ -196,6 +243,8 @@ const RulesTable = ({
           pathway={pathway}
           topic={topic}
           onRuleChange={onRuleChange}
+          defaultFilters={defaultFilters}
+          externalFilters={externalFilters}
         />
       </TableStateProvider>
     </QueryProviderWithUtilities>
@@ -208,6 +257,8 @@ RulesTable.propTypes = {
   topic: PropTypes.string,
   onRuleChange: PropTypes.func,
   queryClient: PropTypes.object,
+  defaultFilters: PropTypes.object,
+  externalFilters: externalFiltersPropType,
 };
 
 export default RulesTable;

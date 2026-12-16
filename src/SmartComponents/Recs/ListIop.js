@@ -1,5 +1,5 @@
 import './ListIop.scss';
-import React, { useContext, useEffect } from 'react';
+import React, { useCallback, useContext, useEffect, useState } from 'react';
 import {
   PageHeader,
   PageHeaderTitle,
@@ -35,6 +35,16 @@ const ListIop = () => {
 
   const { handleOverviewRefetchReady, handleRuleChange } =
     useOverviewRefetchOnRuleChange();
+
+  // Filters requested by the overview cards, which live outside the
+  // RulesTable's TableStateProvider. See List.js for the same wiring.
+  const [rulesFilterRequest, setRulesFilterRequest] = useState();
+  const requestRulesFilters = useCallback((filters) => {
+    setRulesFilterRequest((previousRequest) => ({
+      filters,
+      token: (previousRequest?.token ?? 0) + 1,
+    }));
+  }, []);
 
   return !envContext.isAllowedToViewRec ? (
     <MessageState
@@ -100,12 +110,15 @@ const ListIop = () => {
         <Stack hasGutter>
           <StackItem>
             <IopOverviewDashbar
-              changeTab={0}
               onRefetchReady={handleOverviewRefetchReady}
+              onApplyFilters={requestRulesFilters}
             />
           </StackItem>
           <StackItem>
-            <RulesTable onRuleChange={handleRuleChange} />
+            <RulesTable
+              onRuleChange={handleRuleChange}
+              externalFilters={rulesFilterRequest}
+            />
           </StackItem>
         </Stack>
       </section>
