@@ -1,13 +1,18 @@
 import useTableToolsQuery from '../../Utilities/hooks/useTableToolsQuery';
+import { convertParamsToArray } from './convertParamsToArray';
 
 /**
- * Convert params to the format expected by pathwayList
- * insights-client pathwayList expects an object as the first parameter
+ * Convert params to the format expected by pathwayList.
+ *
+ * insights-client's `pathwayList` expects an object as the first parameter and,
+ * like `ruleList`, drops the bracketed workload/system profile filters unless
+ * they are tunneled through `options.params`. Shared with `useRecsQuery`, see
+ * `./convertParamsToArray` for details.
  *
  * @param {Record<string, any>} [params={}] - Table query parameters
- * @returns {Array<Record<string, any>>} Array containing params object
+ * @returns {Array<Record<string, any>>} Array containing the configured params object for pathwayList
  */
-export const convertToArray = (params) => [params];
+export const convertToArray = convertParamsToArray;
 
 /**
  * Hook to fetch pathways data with automatic table state integration

@@ -719,6 +719,77 @@ describe('PathwaysTable', () => {
     });
   });
 
+  it('sends both bracketed and named workload filters to the pathways query', async () => {
+    // insights-client's generated pathwayList only reads the camelCase named
+    // params, the bracketed ones are tunneled through options.params.
+    const storeState = {
+      ...initialStoreState,
+      filters: {
+        ...initialStoreState.filters,
+        selectedTags: ['tag1'],
+        workloads: {
+          SAP: { isSelected: true },
+          'Ansible Automation Platform': { isSelected: true },
+          'Microsoft SQL': { isSelected: true },
+        },
+      },
+    };
+
+    Tables.workloadQueryBuilder.mockReturnValue({
+      'filter[system_profile][sap_system]': true,
+      'filter[system_profile][ansible]': true,
+      'filter[system_profile][mssql]': true,
+    });
+
+    renderComponent(storeState, true, '', true);
+
+    await waitFor(() => {
+      expect(mockUseQueryWithUtilities).toHaveBeenCalledWith(
+        expect.objectContaining({
+          params: {
+            tags: 'tag1',
+            filterSystemProfileSapSystem: true,
+            filterSystemProfileAnsible: true,
+            filterSystemProfileMssql: true,
+            'filter[system_profile][sap_system]': true,
+            'filter[system_profile][ansible]': true,
+            'filter[system_profile][mssql]': true,
+          },
+        }),
+      );
+    });
+  });
+
+  it('renders the loading state instead of an empty table while fetching', async () => {
+    mockUseQueryWithUtilities.mockReturnValue({
+      items: async () => [[], 0],
+      result: undefined,
+      loading: true,
+      error: null,
+      refetch: jest.fn(),
+    });
+
+    renderComponent(initialStoreState, true);
+
+    expect(await screen.findByLabelText('Loading')).toBeInTheDocument();
+    expect(screen.queryByLabelText('pathways-table')).not.toBeInTheDocument();
+  });
+
+  it('renders the error state instead of an empty table when the request fails', async () => {
+    mockUseQueryWithUtilities.mockReturnValue({
+      items: async () => [[], 0],
+      result: undefined,
+      loading: false,
+      error: new Error('Request failed with status code 500'),
+      refetch: jest.fn(),
+    });
+
+    renderComponent(initialStoreState, true);
+
+    expect(await screen.findByTestId('error-state')).toBeInTheDocument();
+    expect(screen.queryByLabelText('pathways-table')).not.toBeInTheDocument();
+  });
+
   describe('TableState Synchronization', () => {
     it('should have serializers in options', async () => {
       renderComponent(initialStoreState, true);
