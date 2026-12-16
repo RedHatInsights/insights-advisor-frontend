@@ -1,15 +1,38 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import PropTypes from 'prop-types';
 import { DateFormat } from '@redhat-cloud-services/frontend-components/DateFormat';
 import CategoryLabel from '../Labels/CategoryLabel';
 import RuleLabels from '../Labels/RuleLabels';
 import { InsightsLabel } from '@redhat-cloud-services/frontend-components/InsightsLabel';
 import InsightsLink from '@redhat-cloud-services/frontend-components/InsightsLink';
+import { Link } from 'react-router-dom';
 import {
   Tooltip,
   TooltipPosition,
 } from '@patternfly/react-core/dist/esm/components/Tooltip/Tooltip';
 import * as AppConstants from '../../AppConstants';
+import { EnvironmentContext } from '../../App';
+
+/**
+ * Link to a recommendation that works in both environments.
+ *
+ * IOP (chromeless) is served from Satellite under `/foreman_rh_cloud`, where
+ * `InsightsLink` (which resolves the console app's bundle path) does not apply.
+ */
+const RecommendationLink = ({ rule_id, children }) => {
+  const envContext = useContext(EnvironmentContext);
+
+  return envContext?.loadChromeless ? (
+    <Link to={`/foreman_rh_cloud/recommendations/${rule_id}`}>{children}</Link>
+  ) : (
+    <InsightsLink to={`/recommendations/${rule_id}`}>{children}</InsightsLink>
+  );
+};
+
+RecommendationLink.propTypes = {
+  rule_id: PropTypes.string.isRequired,
+  children: PropTypes.node,
+};
 
 /**
  * Cell component for Recommendation name/description
@@ -20,9 +43,7 @@ export const RecommendationCell = (props) => {
 
   return (
     <span>
-      <InsightsLink to={`/recommendations/${rule_id}`}>
-        {description}
-      </InsightsLink>
+      <RecommendationLink rule_id={rule_id}>{description}</RecommendationLink>
       <RuleLabels rule={props} isCompact />
     </span>
   );
@@ -96,9 +117,9 @@ export const SystemsCell = ({
   }
 
   return (
-    <InsightsLink to={`/recommendations/${rule_id}`}>
+    <RecommendationLink rule_id={rule_id}>
       {(impacted_systems_count ?? 0).toLocaleString()}
-    </InsightsLink>
+    </RecommendationLink>
   );
 };
 
