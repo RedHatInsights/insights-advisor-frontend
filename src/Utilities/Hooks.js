@@ -71,12 +71,27 @@ export const useRbac = (requestedPerms, app = 'advisor') => {
   const chrome = useChrome();
 
   useEffect(() => {
+    let isCurrent = true;
+    setLoading(true);
     const permissionsFunc =
       chrome?.getUserPermissions || chrome?.auth?.getUserPermissions;
-    permissionsFunc?.(app).then((permissions) => {
-      setAllPerms(permissions);
-      setLoading(false);
-    });
+    permissionsFunc?.(app)
+      ?.then((permissions) => {
+        if (isCurrent) {
+          setAllPerms(permissions);
+          setLoading(false);
+        }
+      })
+      ?.catch(() => {
+        if (isCurrent) {
+          setAllPerms([]);
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
   }, [app, chrome?.getUserPermissions, chrome?.auth?.getUserPermissions]);
 
   if (loading) {

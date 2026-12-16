@@ -3,7 +3,21 @@ import _ from 'lodash';
 export const RULES_TABLE_ROOT = 'table[data-ouia-component-id=rules-table]';
 
 /**
+ * Toolbar rendered only by the TableTools (`bastilian-tabletools`) table variant.
+ * The legacy RulesTable renders a PrimaryToolbar without this aria-label, so this
+ * selector tells the two implementations apart while the
+ * `advisor-tabletools-migration` feature flag is still resolving.
+ */
+export const TABLETOOLS_TOOLBAR = '[aria-label="Table toolbar"]';
+
+/**
  * Waits for TableTools component to finish loading and achieve stable state
+ *
+ * Details pages mount the legacy RulesTable first (the Unleash flag defaults to
+ * `false` before the feature flag response is applied) and both tables share the
+ * `rules-table` OUIA id, so we must wait for the TableTools toolbar before
+ * asserting on the table — otherwise tests interact with a table that is about
+ * to be unmounted.
  * @param {string} rootSelector - OUIA selector for the table
  * @param {string} networkAlias - Intercept alias for the primary data endpoint
  */
@@ -14,6 +28,7 @@ export const waitForTableTools = (
   if (networkAlias) {
     cy.wait(networkAlias);
   }
+  cy.get(TABLETOOLS_TOOLBAR, { timeout: 10000 }).should('exist');
   cy.get(rootSelector, { timeout: 10000 }).should('exist');
   cy.get('[aria-label="Loading"]', { timeout: 10000 }).should('not.exist');
   cy.get(`${rootSelector}[data-ouia-safe="true"]`, { timeout: 10000 }).should(

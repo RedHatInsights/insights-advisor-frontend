@@ -44,7 +44,9 @@ export const createAdvisorBaseQuery = ({
   baseUrl: defaultBaseUrl = '',
 } = {}) => {
   return async (args) => {
-    const processedArgs = typeof args === 'object' && args !== null ? args : {};
+    const queryArgs = typeof args === 'string' ? { url: args } : args;
+    const processedArgs =
+      typeof queryArgs === 'object' && queryArgs !== null ? queryArgs : {};
     const {
       url: argUrl,
       headers: argHeaders,

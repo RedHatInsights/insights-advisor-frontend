@@ -48,9 +48,9 @@ npm run static         # Static build (for use with insights-chrome)
 - `src/Utilities/` - Shared hooks, helpers, feature flags
 
 ### State Management
-- **Table Data & Queries**: `@tanstack/react-query` v5 + `bastilian-tabletools` for `RulesTable`, `PathwaysTable`, `TopicsTable`, and `SystemAdvisor`
+- **Table Data & Queries**: `@tanstack/react-query` v5 + `bastilian-tabletools` for `RulesTable`, `PathwaysTable`, `TopicsTable`, and `SystemAdvisor` (behind `advisor-tabletools-migration` feature flag)
 - **Redux Toolkit Query**: API layer with automatic caching for entity details and acknowledgments
-  - **Slices**: `Recs`, `Topics`, `Acks`, `SystemVariety`
+  - **Slices**: `Recs`, `Pathways`, `Systems`, `Topics`, `Acks`, `SystemVariety`
   - **Additional reducers**: `filters` (global tags/workloads), `systemReducer`, `entitiesDetailsReducer`
   - **Middleware**: RTK Query middleware + redux-promise-middleware
 

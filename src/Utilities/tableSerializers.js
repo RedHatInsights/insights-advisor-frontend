@@ -72,14 +72,14 @@ export const sortSerialiser = ({ index, direction } = {}, columns) => {
  * kebab-case to snake_case for matching.
  *
  * @param {Record<string, any>} [state] - Filter state from table (e.g., { "reboot-required": ["true"] })
- * @param {FilterConfig[]} [filters] - Filter configurations with optional filterSerialiser functions
+ * @param {FilterConfig[]} [filters=[]] - Filter configurations with optional filterSerialiser functions
  * @returns {Record<string, any>} API-compatible filter parameters
  */
-export const filtersSerialiser = (state, filters) => {
+export const filtersSerialiser = (state, filters = []) => {
   return Object.entries(state || {}).reduce((params, [filterId, value]) => {
     const normalizedFilterId = filterId.replace(/-/g, '_');
 
-    const filterConfig = filters.find((f) => {
+    const filterConfig = filters?.find((f) => {
       const labelKebab = f.label?.toLowerCase().replace(/\s+/g, '-');
       const labelSnake = f.label?.toLowerCase().replace(/\s+/g, '_');
       return (

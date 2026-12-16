@@ -62,9 +62,17 @@ describe('CategoryLabel', () => {
   });
 
   it('renders multiple categories sorted by frequency', () => {
-    renderWithIntl(
+    const { unmount } = renderWithIntl(
       <CategoryLabel labelList={[{ id: 2 }, { id: 1 }, { id: 2 }]} />,
     );
     expect(screen.getByText('Security')).toBeInTheDocument();
+    expect(screen.queryByText('Availability')).not.toBeInTheDocument();
+    unmount();
+
+    renderWithIntl(
+      <CategoryLabel labelList={[{ id: 1 }, { id: 2 }, { id: 1 }]} />,
+    );
+    expect(screen.getByText('Availability')).toBeInTheDocument();
+    expect(screen.queryByText('Security')).not.toBeInTheDocument();
   });
 });
