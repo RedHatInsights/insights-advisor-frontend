@@ -120,7 +120,7 @@ export const useActionResolver = (handleModalToggle, isDisabled) =>
         isDisabled,
       },
     ],
-    [],
+    [handleModalToggle, isDisabled],
   );
 
 export const useOnLoad = (filters) => {

@@ -14,13 +14,20 @@ import { LabelGroup } from '@patternfly/react-core';
 
 const CategoryLabel = ({ labelList }) => {
   const intl = useIntl();
+  const validLabels = (Array.isArray(labelList) ? labelList : []).filter(
+    (label) => label && typeof label.id !== 'undefined',
+  );
   const sortedFrequency = (arr) =>
     Object.entries(
       arr.reduce((acc, curr) => ((acc[curr] = (acc[curr] || 0) + 1), acc), {}),
     ).sort((a, b) => b[1] - a[1]);
   const sortedFrequencyList = sortedFrequency(
-    labelList.map((label) => label.id),
+    validLabels.map((label) => label.id),
   );
+
+  if (sortedFrequencyList.length === 0) {
+    return null;
+  }
 
   const labels = (id) =>
     [

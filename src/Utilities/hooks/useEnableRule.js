@@ -7,12 +7,23 @@ import { getCsrfTokenHeader } from '../../PresentationalComponents/helper';
 import messages from '../../Messages';
 
 /**
- * Hook for enabling a rule
+ * @typedef {Object} EnableRuleResult
+ * @property {boolean} success - True if acknowledgment was deleted and rule re-enabled successfully
+ * @property {any} [error] - Error object if re-enabling failed
+ */
+
+/**
+ * @typedef {Object} UseEnableRuleReturn
+ * @property {(rule_id: string) => Promise<EnableRuleResult>} enableRule - Async function to re-enable a disabled rule
+ */
+
+/**
+ * Hook for enabling a rule.
  *
- * Makes DELETE request to /ack/{rule_id} to remove the acknowledgment
- * and re-enable the rule. Shows success/error notifications.
+ * Makes DELETE request to `/ack/{rule_id}` to remove the acknowledgment
+ * and re-enable the rule. Shows success/error platform notifications.
  *
- * @returns {Object} { enableRule } - Async function to enable a rule
+ * @returns {UseEnableRuleReturn} Object containing the async enableRule function
  */
 const useEnableRule = () => {
   const intl = useIntl();

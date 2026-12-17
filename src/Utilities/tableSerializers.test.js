@@ -215,6 +215,26 @@ describe('filtersSerialiser', () => {
     expect(result).toEqual({ total_risk: ['1', '2'] });
   });
 
+  it('matches kebab-case filter keys against labels with spaces (e.g., systems-impacted)', () => {
+    const impactingConfig = [
+      {
+        id: 'impacting',
+        label: 'Systems impacted',
+        type: 'checkbox',
+        filterAttribute: 'impacting',
+        filterSerialiser: (value) => {
+          const values = Array.isArray(value) ? value : [];
+          return values.length > 0 ? { impacting: values[0] } : {};
+        },
+      },
+    ];
+    const result = filtersSerialiser(
+      { 'systems-impacted': ['true'] },
+      impactingConfig,
+    );
+    expect(result).toEqual({ impacting: 'true' });
+  });
+
   it('handles radio filter with non-array value', () => {
     const result = filtersSerialiser({ category: 'security' }, filterConfig);
     expect(result).toEqual({ category: 'security' });
