@@ -4,8 +4,7 @@ import { ReportDetails } from '@redhat-cloud-services/frontend-components-adviso
 import { EnvironmentContext } from '../../App';
 
 /**
- * Expandable row component for SystemAdvisor TableTools table.
- * Renders ReportDetails including rule explanation, resolution, and KBA article links.
+ * Expandable row details for SystemAdvisor recommendations.
  */
 const SystemAdvisorReportDetails = ({
   item,
