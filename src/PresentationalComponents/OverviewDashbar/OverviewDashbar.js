@@ -25,7 +25,7 @@ import { TagLabelWithTooltip } from '../Cards/OverviewDashbarCard/TagLabelWithTo
 import { EnvironmentContext } from '../../App';
 import RuleLabels from '../Labels/RuleLabels';
 
-const OverviewDashbar = ({ changeTab, onRefetchReady }) => {
+const OverviewDashbar = ({ changeTab, onRefetchReady, onApplyFilters }) => {
   const intl = useIntl();
   const envContext = useContext(EnvironmentContext);
   const { data, refetch } = useOverviewData(envContext);
@@ -36,7 +36,7 @@ const OverviewDashbar = ({ changeTab, onRefetchReady }) => {
     onRefetchReady?.(refetch);
   }, [onRefetchReady, refetch]);
 
-  const { onClickFilterByName } = useApplyFilters(changeTab);
+  const { onClickFilterByName } = useApplyFilters(changeTab, onApplyFilters);
 
   return !isError ? (
     <Grid hasGutter id="overview-dashbar">
@@ -129,6 +129,7 @@ const OverviewDashbar = ({ changeTab, onRefetchReady }) => {
 OverviewDashbar.propTypes = {
   changeTab: propTypes.func,
   onRefetchReady: propTypes.func,
+  onApplyFilters: propTypes.func,
 };
 
 export default OverviewDashbar;

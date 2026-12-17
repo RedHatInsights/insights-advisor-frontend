@@ -1,8 +1,9 @@
-import { useCallback } from 'react';
+import { useCallback, useContext } from 'react';
 import { useIntl } from 'react-intl';
 import { useAxiosWithPlatformInterceptors } from '@redhat-cloud-services/frontend-components-utilities/interceptors';
 import { useAddNotification } from '@redhat-cloud-services/frontend-components-notifications/';
 import { BASE_URL } from '../../AppConstants';
+import { EnvironmentContext } from '../../App';
 import { getCsrfTokenHeader } from '../../PresentationalComponents/helper';
 import messages from '../../Messages';
 
@@ -29,11 +30,14 @@ const useEnableRule = () => {
   const intl = useIntl();
   const axios = useAxiosWithPlatformInterceptors();
   const addNotification = useAddNotification();
+  const envContext = useContext(EnvironmentContext);
+  // IOP serves the API under `/insights_cloud`, the console under `/api`
+  const baseUrl = envContext?.BASE_URL ?? BASE_URL;
 
   const enableRule = useCallback(
     async (rule_id) => {
       try {
-        await axios.delete(`${BASE_URL}/ack/${encodeURI(rule_id)}/`, {
+        await axios.delete(`${baseUrl}/ack/${encodeURI(rule_id)}/`, {
           headers: getCsrfTokenHeader(),
         });
 
@@ -56,7 +60,7 @@ const useEnableRule = () => {
         return { success: false, error };
       }
     },
-    [axios, addNotification, intl],
+    [axios, addNotification, intl, baseUrl],
   );
 
   return { enableRule };

@@ -28,7 +28,7 @@ Category.propTypes = {
 
 export const Systems = ({ impacted_systems_count, slug }) => (
   <Link to={`/recommendations/pathways/${slug}`}>
-    {impacted_systems_count.toLocaleString()}
+    {(impacted_systems_count ?? 0).toLocaleString()}
   </Link>
 );
 

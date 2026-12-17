@@ -2,7 +2,14 @@ import {
   PageHeader,
   PageHeaderTitle,
 } from '@redhat-cloud-services/frontend-components/PageHeader';
-import React, { Suspense, lazy, useContext, useEffect, useState } from 'react';
+import React, {
+  Suspense,
+  lazy,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from 'react';
 import { useLocation } from 'react-router-dom';
 import useInsightsNavigate from '@redhat-cloud-services/frontend-components-utilities/useInsightsNavigate';
 import { useIntl } from 'react-intl';
@@ -37,8 +44,6 @@ import {
 } from '@patternfly/react-icons';
 import DownloadExecReport from '../../PresentationalComponents/ExecutiveReport/Download';
 import { EnvironmentContext } from '../../App';
-import { useFeatureFlag } from '../../Utilities/Hooks';
-
 const PathwaysTable = lazy(
   () =>
     import(
@@ -46,28 +51,27 @@ const PathwaysTable = lazy(
     ),
 );
 
-const PathwaysTableNew = lazy(
-  () =>
-    import(
-      /* webpackChunkName: 'PathwaysTableNew' */ '../../PresentationalComponents/PathwaysTable/PathwaysTable.new'
-    ),
-);
-
-const RulesTableNew = lazy(
-  () =>
-    import(
-      /* webpackChunkName: 'RulesTableNew' */ '../../PresentationalComponents/RulesTable/RulesTable.new'
-    ),
-);
-
 const List = () => {
   const { pathname } = useLocation();
   const navigate = useInsightsNavigate();
-  const useNewPathwaysTable = useFeatureFlag('advisor-tabletools-migration');
-  const useNewRulesTable = useFeatureFlag('advisor-tabletools-migration');
   const envContext = useContext(EnvironmentContext);
   const intl = useIntl();
-  const { defaultFilters } = useAnsibleWorkloadDefault();
+  // `{ workload: ['ansible'] }` when running inside the ansible bundle, which
+  // also puts `?workload=ansible` on the URL. Seeds the RulesTable filters so
+  // the table matches what the URL claims.
+  const { defaultFilters: workloadDefaultFilters } =
+    useAnsibleWorkloadDefault();
+
+  // Filters requested from outside the RulesTable's TableStateProvider (the
+  // overview cards). The token makes repeated requests for the same filters
+  // distinguishable, so clicking the same card twice re-applies it.
+  const [rulesFilterRequest, setRulesFilterRequest] = useState();
+  const requestRulesFilters = useCallback((filters) => {
+    setRulesFilterRequest((previousRequest) => ({
+      filters,
+      token: (previousRequest?.token ?? 0) + 1,
+    }));
+  }, []);
 
   useEffect(() => {
     envContext.updateDocumentTitle('Recommendations - Advisor');
@@ -164,6 +168,7 @@ const List = () => {
             <OverviewDashbar
               changeTab={changeTab}
               onRefetchReady={handleOverviewRefetchReady}
+              onApplyFilters={requestRulesFilters}
             />
           </StackItem>
           <StackItem>
@@ -188,18 +193,12 @@ const List = () => {
                       </Bullseye>
                     }
                   >
-                    {useNewRulesTable ? (
-                      <RulesTableNew
-                        isTabActive={activeTab === RECOMMENDATIONS_TAB}
-                        onRuleChange={handleRuleChange}
-                      />
-                    ) : (
-                      <RulesTable
-                        isTabActive={activeTab === RECOMMENDATIONS_TAB}
-                        onRuleChange={handleRuleChange}
-                        defaultFilters={defaultFilters}
-                      />
-                    )}
+                    <RulesTable
+                      isTabActive={activeTab === RECOMMENDATIONS_TAB}
+                      onRuleChange={handleRuleChange}
+                      defaultFilters={workloadDefaultFilters}
+                      externalFilters={rulesFilterRequest}
+                    />
                   </Suspense>
                 </Tab>
                 <Tab
@@ -221,15 +220,7 @@ const List = () => {
                         </Bullseye>
                       }
                     >
-                      {useNewPathwaysTable ? (
-                        <PathwaysTableNew
-                          isTabActive={activeTab === PATHWAYS_TAB}
-                        />
-                      ) : (
-                        <PathwaysTable
-                          isTabActive={activeTab === PATHWAYS_TAB}
-                        />
-                      )}
+                      <PathwaysTable isTabActive={activeTab === PATHWAYS_TAB} />
                     </Suspense>
                   )}
                 </Tab>
@@ -242,14 +233,11 @@ const List = () => {
                   </Bullseye>
                 }
               >
-                {useNewRulesTable ? (
-                  <RulesTableNew onRuleChange={handleRuleChange} />
-                ) : (
-                  <RulesTable
-                    onRuleChange={handleRuleChange}
-                    defaultFilters={defaultFilters}
-                  />
-                )}
+                <RulesTable
+                  onRuleChange={handleRuleChange}
+                  defaultFilters={workloadDefaultFilters}
+                  externalFilters={rulesFilterRequest}
+                />
               </Suspense>
             )}
           </StackItem>

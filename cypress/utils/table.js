@@ -207,6 +207,36 @@ const hasChip = (name, value) => {
   cy.contains(CHIP_GROUP, name).parent().contains('.pf-v6-c-label', value);
 };
 
+/**
+ * Verifies filter application at both the DOM layer (chip) and Network layer (query param)
+ * @param {Object} config
+ * @param {string} [config.chipGroup] - Name of the chip group (e.g., 'Systems impacted')
+ * @param {string} [config.chipValue] - Value inside the chip (e.g., '1 or more')
+ * @param {string} config.paramName - Expected query parameter name (e.g., 'impacting')
+ * @param {string|string[]} config.paramValue - Expected query parameter value (e.g., 'true')
+ * @param {string} [config.alias='@getRules'] - Cypress intercept alias to wait on
+ */
+const assertFilterApplied = ({
+  chipGroup,
+  chipValue,
+  paramName,
+  paramValue,
+  alias = '@getRules',
+}) => {
+  if (chipGroup && chipValue) {
+    hasChip(chipGroup, chipValue);
+  }
+
+  cy.wait(alias).then(({ request }) => {
+    const url = new URL(request.url);
+    if (Array.isArray(paramValue)) {
+      expect(url.searchParams.getAll(paramName)).to.deep.equal(paramValue);
+    } else {
+      expect(url.searchParams.get(paramName)).to.equal(String(paramValue));
+    }
+  });
+};
+
 export {
   checkSorting,
   cypressApplyFilters,
@@ -216,4 +246,5 @@ export {
   itExportsDataToFile,
   removeAllFilterChipsPf6,
   hasChip,
+  assertFilterApplied,
 };
